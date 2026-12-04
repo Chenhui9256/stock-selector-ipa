@@ -1,0 +1,38 @@
+name: StockSelector
+options:
+  bundleIdPrefix: com.local.stockselector
+  deploymentTarget:
+    iOS: "15.0"
+  createIntermediateGroups: true
+settings:
+  SWIFT_VERSION: "5.0"
+  TARGETED_DEVICE_FAMILY: "1,2"
+  SUPPORTED_PLATFORMS: iphoneos
+  CODE_SIGNING_ALLOWED: NO
+  CODE_SIGNING_REQUIRED: NO
+  IPHONEOS_DEPLOYMENT_TARGET: "15.0"
+targets:
+  StockSelector:
+    type: application
+    platform: iOS
+    sources:
+      - SelectorApp
+    resources:
+      - SelectorApp/index.html
+    settings:
+      PRODUCT_BUNDLE_IDENTIFIER: com.local.stockselector
+      PRODUCT_NAME: 选股工具
+      INFOPLIST:
+        CFBundleDisplayName: 选股工具
+        CFBundleName: StockSelector
+        CFBundleIdentifier: com.local.stockselector
+        CFBundleVersion: "1"
+        CFBundleShortVersionString: "1.0"
+        UILaunchScreen: {}
+        UIRequiredDeviceCapabilities: [arm64]
+        UISupportedInterfaceOrientations:
+          - UIInterfaceOrientationPortrait
+        NSAppTransportSecurity:
+          NSAllowsArbitraryLoads: true
+        LSSupportsOpeningDocumentsInPlace: true
+        UIFileSharingEnabled: true
