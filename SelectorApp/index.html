@@ -182,8 +182,9 @@ a{text-decoration:none}
     <button id="quickAddConcept" class="btn primary">＋ 添加新概念（粘贴AI资料，一键更新）</button>
   </div>
   <div class="tip">
-    <b>语法</b>：空格/逗号 = 并且　<b>或</b> = 或者　<b>名:</b>名称　<b>题:</b>题材　<b>标:</b>标记　<b>业:</b>行业<br>
-    例：<b>阳 AI 龙资倍</b> 三条件同时成立；<b>AI 或 算力</b> 二选一。同音开关只对股票名称生效。
+    <b>语法</b>：空格/逗号/<b>和</b>/与/且 = 并且（默认，全部同时有）　<b>或</b> = 或者（二选一）<br>
+    <b>名:</b>名称　<b>题:</b>题材　<b>标:</b>标记　<b>业:</b>行业/主业<br>
+    例：<b>华为和芯片</b> = 两个概念都要有；<b>AI 或 算力</b> = 有其一即可。同音开关只对名称生效。
   </div>
 </header>
 
@@ -255,12 +256,14 @@ a{text-decoration:none}
       </ol>
       <h3>搜索语法速查</h3>
       <pre>阳                 名称同音：阳/杨/洋/扬 全出（开关关闭则只搜"阳"）
-AI 科技            同时具备（并且）
-AI 或 算力          具备其一（或者）
+华为和芯片          并且（默认）：两个概念必须同时有
+AI 科技 / AI与科技   并且：空格、逗号、和、与、且 都算"并且"
+AI 或 算力           或者：只有写"或/OR"才是二选一
 阳 AI 龙资倍        名称同音阳 + 有AI题材 + 带龙资倍标记
-题:机器人 标:自选    指定字段：题材 + 个人标记
-业:银行 标:高股息     行业 + 标记
-名:600519 名:贵州茅台 代码 / 名称精确</pre>
+题:华为 题:芯片      严格只搜概念：两个概念都要有
+业:树脂 业:化工      行业/主业：同时命中树脂与化工
+标:自选             个人标记
+名:600519           代码 / 名称精确</pre>
       <h3>数据分层（互不干扰）</h3>
       <ul>
         <li><b>官方题材</b>：联网更新，可被覆盖。</li>
@@ -4377,13 +4380,19 @@ var BUILTIN_STOCKS = [
     return { type: 'all', value: raw };
   }
 
-  /** 把输入解析成 OR 组，每组是 AND 的 term 数组 */
+  /** 把输入解析成 OR 组，每组是 AND 的 term 数组
+   *  设计原则（用户明确要求）：默认一律「并且」，必须两个/多个条件同时具备才命中。
+   *  只有写出明确的「或 / OR / or」才是「或者」，避免竖线、斜杠等符号误触导致
+   *  “只具备单个概念也出现”的错觉。
+   */
   function parseQuery(input) {
     input = String(input || '').trim();
     if (!input) return [];
-    var orParts = input.split(/\s+(?:或|OR|or)\s+|\s*\|\s*|\s*\/\//i);
+    // OR：仅认明确的连接词「或 / OR / or」
+    var orParts = input.split(/\s+(?:或|OR|or)\s+/i);
     return orParts.map(function (part) {
-      return part.split(/[\s+,，、;；]+/)
+      // AND：空格、逗号、顿号、分号、加号、竖线、斜杠，以及中文连接词「和/与/且/以及/并且」
+      return part.split(/\s+|[,，、;；+|\/]|以及|并且|和|与|且|及/)
         .map(parseTerm)
         .filter(Boolean);
     }).filter(function (g) { return g.length; });
