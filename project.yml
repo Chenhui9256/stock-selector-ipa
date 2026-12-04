@@ -21,7 +21,7 @@ targets:
       - SelectorApp/index.html
     settings:
       PRODUCT_BUNDLE_IDENTIFIER: com.local.stockselector
-      PRODUCT_NAME: 选股工具
+      PRODUCT_NAME: StockSelector
       INFOPLIST:
         CFBundleDisplayName: 选股工具
         CFBundleName: StockSelector
