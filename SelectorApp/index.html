@@ -184,7 +184,7 @@ a{text-decoration:none}
   <div class="tip">
     <b>语法</b>：空格/逗号/<b>和</b>/与/且 = 并且（默认，全部同时有）　<b>或</b> = 或者（二选一）<br>
     <b>名:</b>名称　<b>题:</b>题材　<b>标:</b>标记　<b>业:</b>行业/主业<br>
-    例：<b>华为和芯片</b> = 两个概念都要有；<b>AI 或 算力</b> = 有其一即可。同音开关只对名称生效。
+    例：<b>华为和芯片</b> = 必须同时有这两个概念，只含一个的不出；<b>AI 或 算力</b> = 有其一即可。搜主业用「业:树脂」。同音只对名称生效。
   </div>
 </header>
 
@@ -4433,7 +4433,10 @@ var BUILTIN_STOCKS = [
       case 'industry': return industryHit();
       case 'all':
       default:
-        return nameHit() || conceptHit() || tagHit() || industryHit();
+        // 无前缀默认匹配：名称(含同音) + 概念 + 个人标记。
+        // 故意不含主业(industryHit)：避免"主业文字里提到芯片"被误当成"有芯片概念"，
+        // 导致只有一个概念的股票混进多概念结果。要专门搜主业请用「业:」前缀。
+        return nameHit() || conceptHit() || tagHit();
     }
   }
 
