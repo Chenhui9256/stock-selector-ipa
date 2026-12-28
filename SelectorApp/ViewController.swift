@@ -1,9 +1,10 @@
 import UIKit
 import WebKit
 
-class ViewController: UIViewController, WKNavigationDelegate {
+class ViewController: UIViewController, WKNavigationDelegate, WKScriptMessageHandler {
 
     private var webView: WKWebView!
+    private var netSeq = 0
 
     override func viewDidLoad() {
         super.viewDidLoad()
@@ -12,12 +13,11 @@ class ViewController: UIViewController, WKNavigationDelegate {
         let config = WKWebViewConfiguration()
         // 允许本地 file:// 页面访问同目录资源与 localStorage
         config.preferences.setValue(true, forKey: "allowFileAccessFromFileURLs")
-        if let store = config.websiteDataStore as? WKWebsiteDataStore {
-            _ = store // 使用默认数据存储，保证 localStorage 持久化
-        }
         let prefs = WKWebpagePreferences()
         prefs.allowsContentJavaScript = true
         config.defaultWebpagePreferences = prefs
+        // 原生网络桥：页面把请求交给原生 URLSession，绕过本地 file:// 的 CORS 限制
+        config.userContentController.add(self, name: "net")
 
         let frame = CGRect(x: 0,
                            y: view.safeAreaInsets.top,
@@ -51,5 +51,55 @@ class ViewController: UIViewController, WKNavigationDelegate {
 
     func webView(_ webView: WKWebView, didFinish navigation: WKNavigation!) {
         // 页面加载完成
+    }
+
+    // MARK: - 原生网络桥
+    func userContentController(_ userContentController: WKUserContentController,
+                               didReceive message: WKScriptMessage) {
+        guard message.name == "net",
+              let body = message.body as? String,
+              let data = body.data(using: .utf8),
+              let obj = try? JSONSerialization.jsonObject(with: data) as? [String: Any],
+              let id = obj["id"] as? Int,
+              let urlStr = obj["url"] as? String else { return }
+
+        guard let url = URL(string: urlStr) else {
+            evalCallback(id, text: nil, err: "bad url")
+            return
+        }
+        var req = URLRequest(url: url, timeoutInterval: 20)
+        req.setValue("Mozilla/5.0 (iPhone; CPU iPhone OS 16_0 like Mac OS X)", forHTTPHeaderField: "User-Agent")
+        req.setValue("http://quote.eastmoney.com/", forHTTPHeaderField: "Referer")
+        URLSession.shared.dataTask(with: req) { [weak self] data, response, error in
+            guard let self = self else { return }
+            if let err = error {
+                DispatchQueue.main.async { self.evalCallback(id, text: nil, err: err.localizedDescription) }
+                return
+            }
+            if let http = response as? HTTPURLResponse, http.statusCode >= 400 {
+                DispatchQueue.main.async { self.evalCallback(id, text: nil, err: "HTTP \(http.statusCode)") }
+                return
+            }
+            guard let d = data, let s = String(data: d, encoding: .utf8) else {
+                DispatchQueue.main.async { self.evalCallback(id, text: nil, err: "empty response") }
+                return
+            }
+            DispatchQueue.main.async { self.evalCallback(id, text: s, err: nil) }
+        }.resume()
+    }
+
+    private func evalCallback(_ id: Int, text: String?, err: String?) {
+        var js = "if(window.__netCb)window.__netCb(\(id),"
+        if let t = text,
+           let encoded = try? JSONSerialization.data(withJSONObject: [t], options: []),
+           let s = String(data: encoded, encoding: .utf8) {
+            js += s + ",null)"
+        } else {
+            let msg = err ?? "network error"
+            let encoded = (try? JSONSerialization.data(withJSONObject: [msg], options: []))
+                .flatMap { String(data: $0, encoding: .utf8) } ?? "\"network error\""
+            js += "null," + encoded + ")"
+        }
+        webView.evaluateJavaScript(js, completionHandler: nil)
     }
 }
