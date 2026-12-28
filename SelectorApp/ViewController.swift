@@ -4,6 +4,7 @@ import WebKit
 class ViewController: UIViewController, WKNavigationDelegate, WKScriptMessageHandler {
 
     private var webView: WKWebView!
+    private var refreshControl: UIRefreshControl!
     private var netSeq = 0
 
     override func viewDidLoad() {
@@ -18,6 +19,8 @@ class ViewController: UIViewController, WKNavigationDelegate, WKScriptMessageHan
         config.defaultWebpagePreferences = prefs
         // 原生网络桥：页面把请求交给原生 URLSession，绕过本地 file:// 的 CORS 限制
         config.userContentController.add(self, name: "net")
+        // 下拉刷新结束回调
+        config.userContentController.add(self, name: "refreshEnd")
 
         let frame = CGRect(x: 0,
                            y: view.safeAreaInsets.top,
@@ -30,6 +33,13 @@ class ViewController: UIViewController, WKNavigationDelegate, WKScriptMessageHan
         webView.backgroundColor = .clear
         webView.scrollView.contentInsetAdjustmentBehavior = .never
         view.addSubview(webView)
+
+        // 原生下拉刷新：下拉即调用页面 window.__pullRefresh() 自动联网更新
+        refreshControl = UIRefreshControl()
+        refreshControl.tintColor = UIColor(red: 0.93, green: 0.73, blue: 0.36, alpha: 1.0)
+        refreshControl.attributedTitle = NSAttributedString(string: "下拉刷新 · 自动联网更新")
+        refreshControl.addTarget(self, action: #selector(handlePullRefresh), for: .valueChanged)
+        webView.scrollView.refreshControl = refreshControl
 
         if let url = Bundle.main.url(forResource: "index", withExtension: "html") {
             webView.loadFileURL(url, allowingReadAccessTo: url.deletingLastPathComponent())
@@ -53,9 +63,26 @@ class ViewController: UIViewController, WKNavigationDelegate, WKScriptMessageHan
         // 页面加载完成
     }
 
+    // MARK: - 原生下拉刷新
+    @objc private func handlePullRefresh() {
+        webView.evaluateJavaScript("window.__pullRefresh && window.__pullRefresh()", completionHandler: nil)
+        // 兜底：若页面未及时回调，12 秒后自动收起刷新动画
+        DispatchQueue.main.asyncAfter(deadline: .now() + 12) { [weak self] in
+            if let rc = self?.refreshControl, rc.isRefreshing {
+                rc.endRefreshing()
+            }
+        }
+    }
+
     // MARK: - 原生网络桥
     func userContentController(_ userContentController: WKUserContentController,
                                didReceive message: WKScriptMessage) {
+        if message.name == "refreshEnd" {
+            DispatchQueue.main.async { [weak self] in
+                self?.refreshControl?.endRefreshing()
+            }
+            return
+        }
         guard message.name == "net",
               let body = message.body as? String,
               let data = body.data(using: .utf8),
