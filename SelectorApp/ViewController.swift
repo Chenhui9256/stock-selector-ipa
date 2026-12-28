@@ -66,8 +66,8 @@ class ViewController: UIViewController, WKNavigationDelegate, WKScriptMessageHan
     // MARK: - 原生下拉刷新
     @objc private func handlePullRefresh() {
         webView.evaluateJavaScript("window.__pullRefresh && window.__pullRefresh()", completionHandler: nil)
-        // 兜底：若页面未及时回调，12 秒后自动收起刷新动画
-        DispatchQueue.main.asyncAfter(deadline: .now() + 12) { [weak self] in
+        // 兜底：若页面未及时回调，45 秒后自动收起刷新动画
+        DispatchQueue.main.asyncAfter(deadline: .now() + 45) { [weak self] in
             if let rc = self?.refreshControl, rc.isRefreshing {
                 rc.endRefreshing()
             }
@@ -108,11 +108,22 @@ class ViewController: UIViewController, WKNavigationDelegate, WKScriptMessageHan
                 DispatchQueue.main.async { self.evalCallback(id, text: nil, err: "HTTP \(http.statusCode)") }
                 return
             }
-            guard let d = data, let s = String(data: d, encoding: .utf8) else {
+            guard let d = data else {
                 DispatchQueue.main.async { self.evalCallback(id, text: nil, err: "empty response") }
                 return
             }
-            DispatchQueue.main.async { self.evalCallback(id, text: s, err: nil) }
+            // 腾讯实时行情为 GBK/GB18030 编码，UTF-8 解码失败时回退 GB18030
+            var s = String(data: d, encoding: .utf8)
+            if s == nil {
+                let gb = CFStringConvertEncodingToNSStringEncoding(
+                    CFStringEncoding(CFStringEncodings.GB_18030_2000.rawValue))
+                s = String(data: d, encoding: String.Encoding(rawValue: gb))
+            }
+            guard let text = s else {
+                DispatchQueue.main.async { self.evalCallback(id, text: nil, err: "decode error") }
+                return
+            }
+            DispatchQueue.main.async { self.evalCallback(id, text: text, err: nil) }
         }.resume()
     }
 
