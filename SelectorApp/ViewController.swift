@@ -67,9 +67,10 @@ class ViewController: UIViewController, WKNavigationDelegate, WKScriptMessageHan
             evalCallback(id, text: nil, err: "bad url")
             return
         }
-        var req = URLRequest(url: url, timeoutInterval: 20)
+        var req = URLRequest(url: url, timeoutInterval: 30)
+        req.cachePolicy = .reloadIgnoringLocalCacheData
         req.setValue("Mozilla/5.0 (iPhone; CPU iPhone OS 16_0 like Mac OS X)", forHTTPHeaderField: "User-Agent")
-        req.setValue("http://quote.eastmoney.com/", forHTTPHeaderField: "Referer")
+        req.setValue("https://quote.eastmoney.com/", forHTTPHeaderField: "Referer")
         URLSession.shared.dataTask(with: req) { [weak self] data, response, error in
             guard let self = self else { return }
             if let err = error {
