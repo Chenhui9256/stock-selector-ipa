@@ -6177,8 +6177,8 @@ window.PULLBACK_DATA={"date":"2026-12-28","updated":"2026-12-28 14:51:00","cal":
   // ---------------- 启动 ----------------
   bind();
   bindPullGesture();
-  if (window.PBUI) PBUI.init();
-  if (window.Fund) Fund.init();
+  if (window.PBUI) { PBUI.init(); PBUI.render(); }
+  if (window.Fund) { Fund.init(); Fund.render(); }
   renderSearch();
   triggerSearchNet({ mode: 'launch' });
   backupReminder();
