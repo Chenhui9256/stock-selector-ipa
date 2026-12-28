@@ -161,6 +161,10 @@ a{text-decoration:none}
   color:var(--muted);cursor:pointer;padding:2px 4px;font-family:inherit}
 .star-btn.on{color:var(--gold)}
 
+/* 自动联网状态 */
+.net-ind{font-size:11px;color:var(--down);white-space:nowrap;align-self:center}
+.net-ind.busy{color:var(--gold)}
+
 </style>
 </head>
 <body>
@@ -180,6 +184,7 @@ a{text-decoration:none}
   <div class="opts">
     <label class="homo-toggle" title="只作用于股票名称"><input type="checkbox" id="homoChk" checked>同音</label>
     <label class="homo-toggle" title="只看星标的自选股票"><input type="checkbox" id="starOnlyChk">⭐自选</label>
+    <label class="homo-toggle" title="搜索时自动联网核对最新概念/主业，关闭则纯离线"><input type="checkbox" id="autoNetChk" checked>联网</label>
     <label>行业 <select id="industryFilter"><option value="">全部行业</option></select></label>
     <label>标记 <select id="tagFilter"><option value="">全部标记</option></select></label>
     <button class="btn sm ghost" id="resetFilters">重置筛选</button>
@@ -198,8 +203,8 @@ a{text-decoration:none}
   <!-- 选股 -->
   <section id="view-search" class="view active">
     <div class="statbar">
-      <span id="resultStat">加载中…</span>
-      <div class="actions"><button class="btn sm" id="copyAll" title="复制当前结果的全部代码与名称">复制全部代码</button></div>
+    <span id="resultStat">加载中…</span>
+    <div class="actions"><span id="netIndicator" class="net-ind"></span><button class="btn sm" id="copyAll" title="复制当前结果的全部代码与名称">复制全部代码</button></div>
     </div>
     <div id="resultList"></div>
   </section>
@@ -288,7 +293,7 @@ AI 或 算力           或者：只有写"或/OR"才是二选一
 名:600519           代码 / 名称精确</pre>
       <h3>数据分层（互不干扰）</h3>
       <ul>
-        <li><b>官方题材</b>：联网更新，可被覆盖。</li>
+        <li><b>官方题材</b>：顶部「联网」开关打开时，搜索命中股票与详情页自动核对东财最新概念/主业（6 小时内不重复抓），只覆盖官方字段；关掉即纯离线。</li>
         <li><b>自己新增概念</b>：AI粘贴 / 手动添加，只叠加不删除。</li>
         <li><b>个人标记</b>（阳资倍、龙资倍…）：纯本地，任何更新都不会覆盖。</li>
         <li><b>个人备注</b>：只给自己看，永不联网。</li>
@@ -299,7 +304,7 @@ AI 或 算力           或者：只有写"或/OR"才是二选一
         <li>所有数据只存在手机本地。建议<b style="color:var(--gold)">每周在「维护 → ④ 导出 JSON 备份」导一次</b>，文件存到「文件」App 或微信。</li>
         <li>重装 App / 清理缓存可能清空数据，导出的备份可通过「③ 导入文件」恢复。</li>
       </ul>
-      <p id="aboutVersion" style="color:var(--muted)">A股主板选股工具 v2.0 · 纯本地离线 · 3054只主板票内置 · 数据更新于 2026-12-04</p>
+      <p id="aboutVersion" style="color:var(--muted)">A股主板选股工具 v2.1 · 3054只主板票内置 · 支持自动联网核对官方概念 · 数据更新于 2026-12-28</p>
     </div>
 
     <div class="panel">
@@ -4572,6 +4577,190 @@ var BUILTIN_STOCKS = [
 </script>
 <script>
 /* ============================================================
+ * net.js —— 自动联网更新官方概念/主业（只覆盖官方字段，个人数据不动）
+ * iOS 上走原生网络桥绕开 file:// 的 CORS；浏览器预览走 fetch 兜底
+ * ============================================================ */
+(function () {
+  'use strict';
+
+  var NET_KEY = 'astock_selector_auto_net';
+  var TTL = 6 * 3600 * 1000; // 6 小时内不重复抓同一只票
+  var seq = 0;
+  var pending = {};
+
+  // 原生回调（ViewController.swift 的 WKScriptMessageHandler "net" 调用）
+  window.__netCb = function (id, text, err) {
+    var p = pending[id];
+    if (!p) return;
+    delete pending[id];
+    clearTimeout(p.timer);
+    if (err) p.reject(new Error(err));
+    else p.resolve(text);
+  };
+
+  function hasBridge() {
+    return !!(window.webkit && window.webkit.messageHandlers && window.webkit.messageHandlers.net);
+  }
+
+  function netGet(url) {
+    if (hasBridge()) {
+      return new Promise(function (resolve, reject) {
+        var id = ++seq;
+        pending[id] = {
+          resolve: resolve,
+          reject: reject,
+          timer: setTimeout(function () {
+            delete pending[id];
+            reject(new Error('请求超时'));
+          }, 25000)
+        };
+        try {
+          window.webkit.messageHandlers.net.postMessage(JSON.stringify({ id: id, url: url }));
+        } catch (e) {
+          clearTimeout(pending[id].timer);
+          delete pending[id];
+          reject(e);
+        }
+      });
+    }
+    return fetch(url, { cache: 'no-store' }).then(function (r) {
+      if (!r.ok) throw new Error('HTTP ' + r.status);
+      return r.text();
+    });
+  }
+
+  function secucode(code) {
+    return (/^6/.test(code) ? code + '.SH' : code + '.SZ');
+  }
+
+  // 与 clean_and_fill.py 一致的噪音词库（行情/指数/财务/风格类）
+  var NOISE_EXACT = {};
+  ('沪股通 深股通 港股通 沪伦通 融资融券 转融券标的 转融券 MSCI中国 MSCI概念 标准普尔 ' +
+   '富时罗素 标普道琼斯A股 上证红利 深证红利 机构重仓 基金重仓 私募重仓 社保重仓 QFII重仓 ' +
+   '券商重仓 保险重仓 信托重仓 北上重仓 北上资金 破净股 破发股 长期破净 红利破净股 微盘精选 ' +
+   '微盘股 超跌股 次新股 注册制次新股 高价股 低价股 百元股 昨日涨停 昨日跌停 今日涨停 ' +
+   '昨日连板 昨日涨停_含一字 昨日连板_含一字 题材股 送转预期 高送转 分红送配 除权除息 ' +
+   'ST股 科创板 创业板 北交所 新股与次新股 风险提示 连续亏损 亏损股 首亏 低市盈率 低市净率 ' +
+   '高市盈率 高市净率 增持计划 减持计划 回购计划 回购增持 股东户数增加 股东户数减少 ' +
+   '护盘 做空 做多 全流通 股权分置 解禁 限售 AH股 AB股 B股 含可转债 可转债 GDR CDR ' +
+   '沪股 深股 融资标的 融券标的 新进 增持 减持 保险新进 基金新进 中盘股 大盘股 小盘股')
+    .split(/\s+/).forEach(function (w) { NOISE_EXACT[w] = 1; });
+
+  function isNoise(t) {
+    t = String(t || '').trim();
+    if (!t || NOISE_EXACT[t] || t.length > 12) return true;
+    if (/^\d{4}.*(预增|预亏|预减|首亏|季报|中报|年报)/.test(t)) return true;
+    if (/风格$/.test(t)) return true;
+    if (/^(大盘|中盘|小盘|微盘)/.test(t)) return true;
+    if (/重仓$/.test(t)) return true;
+    if (/^(昨日|今日|最近|近期|百日|历史).*(板|新高|新低|振幅|换手|炸板|触板|首板|涨停|跌停|摘帽|表现)/.test(t)) return true;
+    if (/(热股|龙虎榜|新高|新低|高振幅|高换手|炸板|触板|首板|连板)$/.test(t)) return true;
+    return false;
+  }
+
+  function conceptUrl(code) {
+    return 'http://datacenter.eastmoney.com/securities/api/data/v1/get' +
+      '?reportName=RPT_F10_CORETHEME_CONTENT&columns=ALL&filter=(SECUCODE="' +
+      encodeURIComponent(secucode(code)) + '")&clientSource=F10';
+  }
+
+  function parseResponse(text) {
+    var d = JSON.parse(text);
+    var rows = ((d && d.result) || {}).data || [];
+    var concepts = [], biztags = [], scope = '';
+    rows.forEach(function (r) {
+      var kw = String(r.KEYWORD || '').trim();
+      var main = String(r.MAINPOINT_CONTENT || '').trim();
+      if (kw === '所属板块') {
+        main.split(/[\s,，、/]+/).forEach(function (c) {
+          c = c.trim();
+          if (c && !isNoise(c) && concepts.indexOf(c) === -1) concepts.push(c);
+        });
+      } else if (kw === '经营范围') {
+        scope = main;
+      } else if (kw && main && kw.length <= 24 && !isNoise(kw)) {
+        if (biztags.indexOf(kw) === -1) biztags.push(kw);
+      }
+    });
+    if (!concepts.length && !scope && !biztags.length) return null;
+    var biz = (biztags.join('/') + (scope ? '｜' + scope.slice(0, 200) : '')).slice(0, 300);
+    return { concepts: concepts, business: biz };
+  }
+
+  // 抓一只票并只更新官方字段；force=true 忽略缓存
+  function fetchOne(db, code, force) {
+    var s = db.stocks[code];
+    if (!s) return Promise.resolve(false);
+    var now = Date.now();
+    if (!force && s.netAt && now - s.netAt < TTL) return Promise.resolve(false);
+    return netGet(conceptUrl(code)).then(function (text) {
+      var parsed = parseResponse(text);
+      if (!parsed) return false;
+      var changed = false;
+      if (parsed.concepts.length) {
+        var old = (s.official || []).join('/');
+        s.official = DB.normList(parsed.concepts);
+        if (old !== s.official.join('/')) changed = true;
+      }
+      if (parsed.business && parsed.business !== s.business) {
+        s.business = parsed.business;
+        changed = true;
+      }
+      s.netAt = now;
+      s.updatedAt = new Date().toISOString();
+      return changed;
+    }).catch(function () { return false; });
+  }
+
+  // 批量刷新（限量、并发 4，结束后一次落盘）
+  function refreshBatch(db, codes, force, onDone) {
+    var list = (codes || []).slice(0, 30);
+    if (!list.length) { if (onDone) onDone(0, 0); return; }
+    var idx = 0, done = 0, changed = 0;
+    function worker() {
+      if (idx >= list.length) return;
+      var code = list[idx++];
+      fetchOne(db, code, force).then(function (c) {
+        if (c) changed++;
+        done++;
+        if (done === list.length) {
+          DB.saveDB(db);
+          if (onDone) onDone(changed, list.length);
+        } else worker();
+      });
+    }
+    for (var i = 0; i < Math.min(4, list.length); i++) worker();
+  }
+
+  function autoEnabled() {
+    try { return localStorage.getItem(NET_KEY) !== '0'; } catch (e) { return true; }
+  }
+  function setAutoEnabled(v) {
+    try { localStorage.setItem(NET_KEY, v ? '1' : '0'); } catch (e) {}
+  }
+  function fmtTime(ts) {
+    if (!ts) return '未联网';
+    var d = new Date(ts);
+    return (d.getMonth() + 1) + '/' + d.getDate() + ' ' +
+      ('0' + d.getHours()).slice(-2) + ':' + ('0' + d.getMinutes()).slice(-2);
+  }
+
+  window.NetStock = {
+    isBridge: hasBridge,
+    autoEnabled: autoEnabled,
+    setAutoEnabled: setAutoEnabled,
+    netGet: netGet,
+    fetchOne: fetchOne,
+    refreshBatch: refreshBatch,
+    isNoise: isNoise,
+    parseResponse: parseResponse,
+    fmtTime: fmtTime
+  };
+})();
+
+</script>
+<script>
+/* ============================================================
  * app.js —— 界面逻辑 / 事件 / 数据维护
  * ============================================================ */
 (function () {
@@ -4582,6 +4771,8 @@ var BUILTIN_STOCKS = [
     view: 'search',
     homophone: true,
     starOnly: false,
+    autoNet: window.NetStock ? NetStock.autoEnabled() : false,
+    netToken: 0,
     results: [],
     detailCode: null,
     pending: null,
@@ -4637,7 +4828,7 @@ var BUILTIN_STOCKS = [
       b.classList.toggle('active', b.getAttribute('data-view') === v);
     });
     window.scrollTo(0, 0);
-    if (v === 'search') renderSearch();
+    if (v === 'search') { renderSearch(); triggerSearchNet(); }
     if (v === 'maintenance') renderMaintenance();
     if (v === 'help') { /* 静态 */ }
   }
@@ -4696,6 +4887,34 @@ var BUILTIN_STOCKS = [
     }).join('');
   }
 
+  // ---------------- 搜索时自动联网刷新 ----------------
+  function setNetStat(text, busy) {
+    var el = $('netIndicator');
+    if (!el) return;
+    el.textContent = text || '';
+    el.classList.toggle('busy', !!busy);
+  }
+
+  function triggerSearchNet() {
+    if (!window.NetStock || !state.autoNet) { setNetStat(''); return; }
+    var token = ++state.netToken;
+    var q = $('searchInput').value.trim();
+    // 空搜索（打开 App 首次）只核对自选股，不一次性请求 30 只；有搜索词才核对命中结果
+    var pool = q ? state.results.slice(0, 30) : state.results.filter(function (s) { return s.star; });
+    var codes = pool.map(function (s) { return s.code; });
+    var stale = codes.filter(function (c) {
+      var s = db.stocks[c];
+      return s && (!s.netAt || Date.now() - s.netAt > 6 * 3600 * 1000);
+    });
+    if (!stale.length) { setNetStat('✓ 已核对'); return; }
+    setNetStat('↻ 联网核对中…', true);
+    NetStock.refreshBatch(db, stale, false, function (changed) {
+      if (token !== state.netToken) return;
+      if (changed > 0) renderSearch();
+      setNetStat('✓ 联网更新 ' + changed + ' 只');
+    });
+  }
+
   // ---------------- 详情页 ----------------
   function editableChips(list, type) {
     return list.map(function (v, i) {
@@ -4709,8 +4928,10 @@ var BUILTIN_STOCKS = [
     state.detailCode = code;
     $('detailBody').innerHTML =
       '<div class="detail-head"><div><div class="title">' + (s.star ? '⭐ ' : '') + esc(s.name) + '</div>' +
-      '<div class="sub">' + esc(s.code) + ' · ' + esc(s.industry || '行业未录入') + '</div></div>' +
-      '<div style="display:flex;gap:8px"><button class="btn sm' + (s.star ? ' primary' : '') + '" id="detailStar">' + (s.star ? '★ 已自选' : '☆ 加入自选') + '</button>' +
+      '<div class="sub">' + esc(s.code) + ' · ' + esc(s.industry || '行业未录入') +
+      ' · 概念核对 ' + (window.NetStock ? NetStock.fmtTime(s.netAt) : '—') + '</div></div>' +
+      '<div style="display:flex;gap:8px"><button class="btn sm" id="detailNet" title="联网核对最新官方概念/主业">↻ 刷新</button>' +
+      '<button class="btn sm' + (s.star ? ' primary' : '') + '" id="detailStar">' + (s.star ? '★ 已自选' : '☆ 加入自选') + '</button>' +
       '<button class="btn sm" id="detailBack">← 返回</button></div></div>' +
 
       '<div class="section"><h3>主营业务（可编辑）<button class="btn sm" id="saveBiz">保存</button></h3>' +
@@ -4734,6 +4955,23 @@ var BUILTIN_STOCKS = [
       '<button class="btn danger" id="delStock">删除该股票</button></div></div>';
 
     $('detailBack').onclick = function () { switchView('search'); };
+    $('detailNet').onclick = function () {
+      if (!window.NetStock) { toast('当前环境不支持联网'); return; }
+      $('detailNet').textContent = '↻ 核对中…';
+      NetStock.fetchOne(db, code, true).then(function (changed) {
+        DB.saveDB(db);
+        if (state.view === 'detail' && state.detailCode === code) renderDetail(code);
+        toast(changed ? '已联网更新官方概念/主业' : '已是最新（或网络不可用）');
+      });
+    };
+    if (window.NetStock && state.autoNet && (!s.netAt || Date.now() - s.netAt > 6 * 3600 * 1000)) {
+      NetStock.fetchOne(db, code, false).then(function (changed) {
+        if (changed) {
+          DB.saveDB(db);
+          if (state.view === 'detail' && state.detailCode === code) renderDetail(code);
+        }
+      });
+    }
     $('detailStar').onclick = function () {
       s.star = !s.star;
       s.updatedAt = new Date().toISOString();
@@ -5000,11 +5238,21 @@ var BUILTIN_STOCKS = [
     });
     var timer;
     $('searchInput').addEventListener('input', function () {
-      clearTimeout(timer); timer = setTimeout(renderSearch, 110);
+      clearTimeout(timer);
+      timer = setTimeout(function () { renderSearch(); triggerSearchNet(); }, 150);
     });
     $('clearSearch').onclick = function () { $('searchInput').value = ''; renderSearch(); $('searchInput').focus(); };
     $('homoChk').onchange = function () { state.homophone = this.checked; renderSearch(); };
     $('starOnlyChk').onchange = function () { state.starOnly = this.checked; renderSearch(); };
+    if ($('autoNetChk')) {
+      $('autoNetChk').checked = state.autoNet;
+      $('autoNetChk').onchange = function () {
+        state.autoNet = this.checked;
+        if (window.NetStock) NetStock.setAutoEnabled(state.autoNet);
+        if (state.autoNet) triggerSearchNet(); else { state.netToken++; setNetStat(''); }
+        toast(state.autoNet ? '已开启自动联网核对' : '已关闭，纯离线使用');
+      };
+    }
     $('industryFilter').onchange = function () { state.industryFilter = this.value; renderSearch(); };
     $('tagFilter').onchange = function () { state.tagFilter = this.value; renderSearch(); };
     $('resetFilters').onclick = function () {
