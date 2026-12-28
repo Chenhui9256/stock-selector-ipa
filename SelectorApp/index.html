@@ -162,8 +162,9 @@ a{text-decoration:none}
 .star-btn.on{color:var(--gold)}
 
 /* 自动联网状态 */
-.net-ind{font-size:11px;color:var(--down);white-space:nowrap;align-self:center}
+.net-ind{font-size:11px;color:var(--down);white-space:nowrap;align-self:center;max-width:52vw;overflow:hidden;text-overflow:ellipsis}
 .net-ind.busy{color:var(--gold)}
+.net-ind.err{color:#ff7b7b}
 
 </style>
 </head>
@@ -184,7 +185,7 @@ a{text-decoration:none}
   <div class="opts">
     <label class="homo-toggle" title="只作用于股票名称"><input type="checkbox" id="homoChk" checked>同音</label>
     <label class="homo-toggle" title="只看星标的自选股票"><input type="checkbox" id="starOnlyChk">⭐自选</label>
-    <label class="homo-toggle" title="搜索时自动联网核对最新概念/主业，关闭则纯离线"><input type="checkbox" id="autoNetChk" checked>联网</label>
+    <label class="homo-toggle" title="打开App/搜索时自动联网核对最新概念/主业，关闭则纯离线"><input type="checkbox" id="autoNetChk" checked>联网</label>
     <label>行业 <select id="industryFilter"><option value="">全部行业</option></select></label>
     <label>标记 <select id="tagFilter"><option value="">全部标记</option></select></label>
     <button class="btn sm ghost" id="resetFilters">重置筛选</button>
@@ -204,7 +205,7 @@ a{text-decoration:none}
   <section id="view-search" class="view active">
     <div class="statbar">
     <span id="resultStat">加载中…</span>
-    <div class="actions"><span id="netIndicator" class="net-ind"></span><button class="btn sm" id="copyAll" title="复制当前结果的全部代码与名称">复制全部代码</button></div>
+    <div class="actions"><span id="netIndicator" class="net-ind"></span><button class="btn sm" id="btnNetAll" title="联网刷新全部主板股票的最新官方概念/主业（个人数据不动）">↻ 全量更新</button><button class="btn sm" id="copyAll" title="复制当前结果的全部代码与名称">复制全部代码</button></div>
     </div>
     <div id="resultList"></div>
   </section>
@@ -293,7 +294,7 @@ AI 或 算力           或者：只有写"或/OR"才是二选一
 名:600519           代码 / 名称精确</pre>
       <h3>数据分层（互不干扰）</h3>
       <ul>
-        <li><b>官方题材</b>：顶部「联网」开关打开时，搜索命中股票与详情页自动核对东财最新概念/主业（6 小时内不重复抓），只覆盖官方字段；关掉即纯离线。</li>
+        <li><b>官方题材</b>：顶部「联网」开关打开时，打开 App、搜索命中股票与详情页会自动联网核对东财最新概念/主业（6 小时内不重复抓，30 只/批），状态栏会显示「✓ 联网更新 N 只」或失败原因；也可点「↻ 全量更新」一次刷新全部 3054 只。只覆盖官方字段，关掉开关即纯离线。</li>
         <li><b>自己新增概念</b>：AI粘贴 / 手动添加，只叠加不删除。</li>
         <li><b>个人标记</b>（阳资倍、龙资倍…）：纯本地，任何更新都不会覆盖。</li>
         <li><b>个人备注</b>：只给自己看，永不联网。</li>
@@ -304,7 +305,7 @@ AI 或 算力           或者：只有写"或/OR"才是二选一
         <li>所有数据只存在手机本地。建议<b style="color:var(--gold)">每周在「维护 → ④ 导出 JSON 备份」导一次</b>，文件存到「文件」App 或微信。</li>
         <li>重装 App / 清理缓存可能清空数据，导出的备份可通过「③ 导入文件」恢复。</li>
       </ul>
-      <p id="aboutVersion" style="color:var(--muted)">A股主板选股工具 v2.1 · 3054只主板票内置 · 支持自动联网核对官方概念 · 数据更新于 2026-12-28</p>
+      <p id="aboutVersion" style="color:var(--muted)">A股主板选股工具 v2.2 · 3054只主板票内置 · 批量自动联网核对官方概念 · 数据更新于 2026-12-28</p>
     </div>
 
     <div class="panel">
@@ -4579,14 +4580,18 @@ var BUILTIN_STOCKS = [
 /* ============================================================
  * net.js —— 自动联网更新官方概念/主业（只覆盖官方字段，个人数据不动）
  * iOS 上走原生网络桥绕开 file:// 的 CORS；浏览器预览走 fetch 兜底
+ * v2.2: 批量查询（30只/请求，全库约90请求）+ 连通性自检 + 显式错误
  * ============================================================ */
 (function () {
   'use strict';
 
   var NET_KEY = 'astock_selector_auto_net';
   var TTL = 6 * 3600 * 1000; // 6 小时内不重复抓同一只票
+  var CHUNK = 30;            // 单次批量请求股票数（东财 pageSize=500 安全上限约35只）
+  var CONC = 3;              // 并发批次数
   var seq = 0;
   var pending = {};
+  var lastError = '';
 
   // 原生回调（ViewController.swift 的 WKScriptMessageHandler "net" 调用）
   window.__netCb = function (id, text, err) {
@@ -4602,7 +4607,7 @@ var BUILTIN_STOCKS = [
     return !!(window.webkit && window.webkit.messageHandlers && window.webkit.messageHandlers.net);
   }
 
-  function netGet(url) {
+  function netGet(url, timeoutMs) {
     if (hasBridge()) {
       return new Promise(function (resolve, reject) {
         var id = ++seq;
@@ -4611,14 +4616,17 @@ var BUILTIN_STOCKS = [
           reject: reject,
           timer: setTimeout(function () {
             delete pending[id];
-            reject(new Error('请求超时'));
-          }, 25000)
+            var e = new Error('请求超时（原生网络桥 30 秒未响应）');
+            lastError = e.message;
+            reject(e);
+          }, timeoutMs || 30000)
         };
         try {
           window.webkit.messageHandlers.net.postMessage(JSON.stringify({ id: id, url: url }));
         } catch (e) {
           clearTimeout(pending[id].timer);
           delete pending[id];
+          lastError = e.message;
           reject(e);
         }
       });
@@ -4626,11 +4634,41 @@ var BUILTIN_STOCKS = [
     return fetch(url, { cache: 'no-store' }).then(function (r) {
       if (!r.ok) throw new Error('HTTP ' + r.status);
       return r.text();
+    }).catch(function (e) {
+      lastError = e.message;
+      throw e;
     });
+  }
+
+  // 连通性自检（直接探实测数据源，返回 1 行，0.1~0.3 秒）
+  function probe() {
+    return netGet('https://datacenter.eastmoney.com/securities/api/data/v1/get' +
+      '?reportName=RPT_F10_CORETHEME_CONTENT&columns=SECURITY_CODE&filter=' +
+      encodeURIComponent('(SECUCODE="000158.SZ")') + '&clientSource=F10&pageSize=1', 12000)
+      .then(function (text) {
+        var d = JSON.parse(text);
+        if (!d || d.success === false || !d.result || !d.result.data) throw new Error('数据源返回异常');
+        return { ok: true, bridge: hasBridge() };
+      });
   }
 
   function secucode(code) {
     return (/^6/.test(code) ? code + '.SH' : code + '.SZ');
+  }
+
+  // 所有参数完全百分号编码，避免 URL(string:) 对引号/括号解析失败
+  function apiUrl(filter) {
+    return 'https://datacenter.eastmoney.com/securities/api/data/v1/get' +
+      '?reportName=RPT_F10_CORETHEME_CONTENT&columns=ALL&filter=' +
+      encodeURIComponent(filter) + '&clientSource=F10&pageSize=500';
+  }
+  function conceptUrl(code) {
+    return apiUrl('(SECUCODE="' + secucode(code) + '")');
+  }
+  function batchUrl(codes) {
+    return apiUrl('(SECUCODE in (' + codes.map(function (c) {
+      return '"' + secucode(c) + '"';
+    }).join(',') + '))');
   }
 
   // 与 clean_and_fill.py 一致的噪音词库（行情/指数/财务/风格类）
@@ -4653,83 +4691,148 @@ var BUILTIN_STOCKS = [
     if (/风格$/.test(t)) return true;
     if (/^(大盘|中盘|小盘|微盘)/.test(t)) return true;
     if (/重仓$/.test(t)) return true;
-    if (/^(昨日|今日|最近|近期|百日|历史).*(板|新高|新低|振幅|换手|炸板|触板|首板|涨停|跌停|摘帽|表现)/.test(t)) return true;
-    if (/(热股|龙虎榜|新高|新低|高振幅|高换手|炸板|触板|首板|连板)$/.test(t)) return true;
+    if (/^(昨日|今日|最近|近期|百日|历史).*(成交|榜|板|新高|新低|振幅|换手|炸板|触板|首板|涨停|跌停|摘帽|表现)/.test(t)) return true;
+    if (/(热股|龙虎榜|成交前十|新高|新低|高振幅|高换手|炸板|触板|首板|连板)$/.test(t)) return true;
     return false;
   }
 
-  function conceptUrl(code) {
-    return 'http://datacenter.eastmoney.com/securities/api/data/v1/get' +
-      '?reportName=RPT_F10_CORETHEME_CONTENT&columns=ALL&filter=(SECUCODE="' +
-      encodeURIComponent(secucode(code)) + '")&clientSource=F10';
-  }
-
-  function parseResponse(text) {
-    var d = JSON.parse(text);
-    var rows = ((d && d.result) || {}).data || [];
-    var concepts = [], biztags = [], scope = '';
-    rows.forEach(function (r) {
+  // 解析东财返回的多行数据，按 SECURITY_CODE 聚合成 { code: {concepts, business} }
+  function parseRows(rows) {
+    var map = {};
+    (rows || []).forEach(function (r) {
+      var code = String(r.SECURITY_CODE || '').trim();
+      if (!/^\d{6}$/.test(code)) return;
+      var o = map[code] || (map[code] = { concepts: [], biztags: [], scope: '' });
       var kw = String(r.KEYWORD || '').trim();
       var main = String(r.MAINPOINT_CONTENT || '').trim();
       if (kw === '所属板块') {
         main.split(/[\s,，、/]+/).forEach(function (c) {
           c = c.trim();
-          if (c && !isNoise(c) && concepts.indexOf(c) === -1) concepts.push(c);
+          if (c && !isNoise(c) && o.concepts.indexOf(c) === -1) o.concepts.push(c);
         });
       } else if (kw === '经营范围') {
-        scope = main;
+        o.scope = main;
       } else if (kw && main && kw.length <= 24 && !isNoise(kw)) {
-        if (biztags.indexOf(kw) === -1) biztags.push(kw);
+        if (o.biztags.indexOf(kw) === -1) o.biztags.push(kw);
       }
     });
-    if (!concepts.length && !scope && !biztags.length) return null;
-    var biz = (biztags.join('/') + (scope ? '｜' + scope.slice(0, 200) : '')).slice(0, 300);
-    return { concepts: concepts, business: biz };
+    var out = {};
+    Object.keys(map).forEach(function (code) {
+      var o = map[code];
+      if (!o.concepts.length && !o.scope && !o.biztags.length) return;
+      out[code] = {
+        concepts: o.concepts,
+        business: (o.biztags.join('/') + (o.scope ? '｜' + o.scope.slice(0, 200) : '')).slice(0, 300)
+      };
+    });
+    return out;
   }
 
-  // 抓一只票并只更新官方字段；force=true 忽略缓存
+  function parseResponse(text) {
+    var d = JSON.parse(text);
+    var rows = ((d && d.result) || {}).data || [];
+    var map = parseRows(rows);
+    var first = map[Object.keys(map)[0]];
+    return first || null;
+  }
+
+  function applyOne(db, code, parsed) {
+    var s = db.stocks[code];
+    if (!s || !parsed) return false;
+    var changed = false;
+    if (parsed.concepts && parsed.concepts.length) {
+      var old = (s.official || []).join('/');
+      s.official = DB.normList(parsed.concepts);
+      if (old !== s.official.join('/')) changed = true;
+    }
+    if (parsed.business && parsed.business !== s.business) {
+      s.business = parsed.business;
+      changed = true;
+    }
+    var now = Date.now();
+    s.netAt = now;
+    s.updatedAt = new Date().toISOString();
+    return changed;
+  }
+
+  // 单只票联网核对（详情页用，force=true 忽略 6 小时缓存）；失败时抛出异常供 UI 提示
   function fetchOne(db, code, force) {
     var s = db.stocks[code];
     if (!s) return Promise.resolve(false);
     var now = Date.now();
     if (!force && s.netAt && now - s.netAt < TTL) return Promise.resolve(false);
     return netGet(conceptUrl(code)).then(function (text) {
-      var parsed = parseResponse(text);
+      var map = parseRows(((JSON.parse(text) || {}).result || {}).data || []);
+      var parsed = map[code];
       if (!parsed) return false;
-      var changed = false;
-      if (parsed.concepts.length) {
-        var old = (s.official || []).join('/');
-        s.official = DB.normList(parsed.concepts);
-        if (old !== s.official.join('/')) changed = true;
-      }
-      if (parsed.business && parsed.business !== s.business) {
-        s.business = parsed.business;
-        changed = true;
-      }
-      s.netAt = now;
-      s.updatedAt = new Date().toISOString();
+      var changed = applyOne(db, code, parsed);
+      DB.saveDB(db);
       return changed;
-    }).catch(function () { return false; });
+    });
   }
 
-  // 批量刷新（限量、并发 4，结束后一次落盘）
-  function refreshBatch(db, codes, force, onDone) {
-    var list = (codes || []).slice(0, 30);
-    if (!list.length) { if (onDone) onDone(0, 0); return; }
-    var idx = 0, done = 0, changed = 0;
+  // 批量刷新（30 只/请求、并发 3；只覆盖官方字段，结束后统一落盘）
+  // onProgress({done, total, changed, errors})
+  // 返回 Promise<{changed, total, errors, canceled}>
+  function refreshCodes(db, codes, force, onProgress, shouldCancel) {
+    var list = [], seen = {};
+    (codes || []).forEach(function (c) {
+      if (seen[c] || !db.stocks[c]) return;
+      seen[c] = 1;
+      list.push(c);
+    });
+    var total = list.length;
+    if (!total) return Promise.resolve({ changed: 0, total: 0, errors: [], canceled: false });
+
+    var now = Date.now();
+    var chunks = [];
+    for (var i = 0; i < list.length; i += CHUNK) {
+      var chunk = list.slice(i, i + CHUNK).filter(function (c) {
+        var s = db.stocks[c];
+        return force || !s.netAt || now - s.netAt > TTL;
+      });
+      if (chunk.length) chunks.push(chunk);
+    }
+    if (!chunks.length) return Promise.resolve({ changed: 0, total: total, errors: [], canceled: false });
+
+    var idx = 0, done = 0, changed = 0, errors = [], canceled = false, savedBatches = 0;
+    function report() {
+      if (onProgress) onProgress({ done: done, total: total, chunks: chunks.length, changed: changed, errors: errors.slice() });
+    }
     function worker() {
-      if (idx >= list.length) return;
-      var code = list[idx++];
-      fetchOne(db, code, force).then(function (c) {
-        if (c) changed++;
+      if (shouldCancel && shouldCancel()) canceled = true;
+      if (canceled || idx >= chunks.length) return Promise.resolve();
+      var chunk = chunks[idx++];
+      return netGet(batchUrl(chunk), 30000).then(function (text) {
+        var map = parseRows(((JSON.parse(text) || {}).result || {}).data || []);
+        chunk.forEach(function (c) {
+          if (applyOne(db, c, map[c])) changed++;
+        });
+      }).catch(function (e) {
+        errors.push(e.message || String(e));
+        lastError = e.message || String(e);
+      }).then(function () {
         done++;
-        if (done === list.length) {
-          DB.saveDB(db);
-          if (onDone) onDone(changed, list.length);
-        } else worker();
+        savedBatches++;
+        if (savedBatches >= 5) { DB.saveDB(db); savedBatches = 0; }
+        report();
+        return worker();
       });
     }
-    for (var i = 0; i < Math.min(4, list.length); i++) worker();
+    var workers = [];
+    for (var k = 0; k < Math.min(CONC, chunks.length); k++) workers.push(worker());
+    return Promise.all(workers).then(function () {
+      DB.saveDB(db);
+      return { changed: changed, total: total, errors: errors, canceled: canceled };
+    });
+  }
+
+  // 兼容旧调用
+  function refreshBatch(db, codes, force, onDone) {
+    return refreshCodes(db, codes, force).then(function (r) {
+      if (onDone) onDone(r.changed, r.total);
+      return r;
+    });
   }
 
   function autoEnabled() {
@@ -4750,11 +4853,16 @@ var BUILTIN_STOCKS = [
     autoEnabled: autoEnabled,
     setAutoEnabled: setAutoEnabled,
     netGet: netGet,
+    probe: probe,
     fetchOne: fetchOne,
+    refreshCodes: refreshCodes,
     refreshBatch: refreshBatch,
-    isNoise: isNoise,
+    parseRows: parseRows,
     parseResponse: parseResponse,
-    fmtTime: fmtTime
+    isNoise: isNoise,
+    fmtTime: fmtTime,
+    getLastError: function () { return lastError; },
+    CHUNK: CHUNK
   };
 })();
 
@@ -4773,6 +4881,8 @@ var BUILTIN_STOCKS = [
     starOnly: false,
     autoNet: window.NetStock ? NetStock.autoEnabled() : false,
     netToken: 0,
+    fullBusy: false,
+    fullCancel: false,
     results: [],
     detailCode: null,
     pending: null,
@@ -4887,31 +4997,114 @@ var BUILTIN_STOCKS = [
     }).join('');
   }
 
-  // ---------------- 搜索时自动联网刷新 ----------------
-  function setNetStat(text, busy) {
+  // ---------------- 自动联网核对（批量 + 自检 + 显式报错） ----------------
+  function setNetStat(text, kind) {
     var el = $('netIndicator');
     if (!el) return;
     el.textContent = text || '';
-    el.classList.toggle('busy', !!busy);
+    el.className = 'net-ind' + (kind ? ' ' + kind : '');
+    el.title = text || '';
   }
 
-  function triggerSearchNet() {
-    if (!window.NetStock || !state.autoNet) { setNetStat(''); return; }
+  function staleCodes(pool) {
+    var now = Date.now(), seen = {}, out = [];
+    (pool || []).forEach(function (s) {
+      if (!s || seen[s.code] || !db.stocks[s.code]) return;
+      seen[s.code] = 1;
+      if (!s.netAt || now - s.netAt > 6 * 3600 * 1000) out.push(s.code);
+    });
+    return out;
+  }
+
+  // opts.mode: 'launch'（打开App）| 默认（搜索/切回）
+  function triggerSearchNet(opts) {
+    if (!window.NetStock) { setNetStat('✕ 联网组件缺失', 'err'); return; }
+    if (!state.autoNet) { setNetStat(''); return; }
+    if (state.fullBusy) return;
     var token = ++state.netToken;
     var q = $('searchInput').value.trim();
-    // 空搜索（打开 App 首次）只核对自选股，不一次性请求 30 只；有搜索词才核对命中结果
-    var pool = q ? state.results.slice(0, 30) : state.results.filter(function (s) { return s.star; });
-    var codes = pool.map(function (s) { return s.code; });
-    var stale = codes.filter(function (c) {
-      var s = db.stocks[c];
-      return s && (!s.netAt || Date.now() - s.netAt > 6 * 3600 * 1000);
-    });
-    if (!stale.length) { setNetStat('✓ 已核对'); return; }
-    setNetStat('↻ 联网核对中…', true);
-    NetStock.refreshBatch(db, stale, false, function (changed) {
+    var pool;
+    if (opts && opts.mode === 'launch') {
+      // 启动：自选优先 + 最久未核对的一批，最多 90 只（3 个批量请求，约 1 秒）
+      var stars = state.results.filter(function (s) { return s.star; });
+      var others = state.results.filter(function (s) { return !s.star; })
+        .sort(function (a, b) { return (a.netAt || 0) - (b.netAt || 0); });
+      pool = stars.concat(others).slice(0, 90);
+    } else {
+      pool = q ? state.results.slice(0, 90) : state.results.filter(function (s) { return s.star; });
+    }
+    var codes = staleCodes(pool);
+    if (!codes.length) {
+      setNetStat('↻ 联网自检…', 'busy');
+      NetStock.probe().then(function () {
+        if (token !== state.netToken) return;
+        setNetStat('✓ 联网正常 · 已核对', 'ok');
+      }).catch(function (e) {
+        if (token !== state.netToken) return;
+        setNetStat('✕ 联网失败：' + e.message, 'err');
+      });
+      return;
+    }
+    setNetStat('↻ 联网核对 ' + codes.length + ' 只…', 'busy');
+    NetStock.probe().then(function () {
       if (token !== state.netToken) return;
-      if (changed > 0) renderSearch();
-      setNetStat('✓ 联网更新 ' + changed + ' 只');
+      return NetStock.refreshCodes(db, codes, false, function (p) {
+        if (token !== state.netToken) return;
+        setNetStat('↻ 联网核对 ' + p.done + '/' + p.chunks + ' 批…', 'busy');
+      });
+    }).then(function (r) {
+      if (token !== state.netToken || !r) return;
+      if (r.errors.length) {
+        setNetStat('✕ 联网失败：' + r.errors[0], 'err');
+        toast('联网更新失败：' + r.errors[0]);
+      } else {
+        if (r.changed > 0) renderSearch();
+        setNetStat('✓ 联网更新 ' + r.changed + ' 只（核对 ' + r.total + ' 只）', 'ok');
+      }
+    }).catch(function (e) {
+      if (token !== state.netToken) return;
+      setNetStat('✕ 联网失败：' + e.message, 'err');
+    });
+  }
+
+  // 一键全量更新全部主板票（3054 只 ≈ 90 个批量请求，约 15~30 秒，可中途停止）
+  function fullNetUpdate() {
+    if (!window.NetStock) { toast('联网组件缺失'); return; }
+    if (state.fullBusy) {
+      state.fullCancel = true;
+      setNetStat('↻ 正在停止全量更新…', 'busy');
+      return;
+    }
+    state.fullBusy = true; state.fullCancel = false;
+    state.netToken++;
+    var btn = $('btnNetAll');
+    if (btn) btn.textContent = '■ 停止';
+    var codes = Object.keys(db.stocks);
+    setNetStat('↻ 全量更新 0/' + codes.length + '…', 'busy');
+    NetStock.probe().then(function () {
+      if (state.fullCancel) throw new Error('已取消');
+      return NetStock.refreshCodes(db, codes, true, function (p) {
+        setNetStat('↻ 全量更新 ' + Math.floor(p.done / p.total * 100) + '%（' + p.done + '/' + p.total + '）', 'busy');
+      }, function () { return state.fullCancel; });
+    }).then(function (r) {
+      state.fullBusy = false;
+      if (btn) btn.textContent = '↻ 全量更新';
+      if (r.errors.length) {
+        setNetStat('✕ 全量更新中断：' + r.errors[0], 'err');
+        toast('联网错误：' + r.errors[0]);
+      } else if (r.canceled) {
+        setNetStat('⏸ 已停止全量更新', 'ok');
+        toast('已停止，已更新的数据已保存');
+      } else {
+        renderSearch();
+        setNetStat('✓ 全量更新完成：' + r.changed + ' 只概念/主业有变化', 'ok');
+        toast('全量更新完成：' + r.changed + ' 只有变化');
+      }
+    }).catch(function (e) {
+      state.fullBusy = false;
+      if (btn) btn.textContent = '↻ 全量更新';
+      setNetStat('✕ 联网失败：' + e.message, 'err');
+      toast('联网失败：' + e.message);
     });
   }
 
@@ -4959,9 +5152,13 @@ var BUILTIN_STOCKS = [
       if (!window.NetStock) { toast('当前环境不支持联网'); return; }
       $('detailNet').textContent = '↻ 核对中…';
       NetStock.fetchOne(db, code, true).then(function (changed) {
-        DB.saveDB(db);
         if (state.view === 'detail' && state.detailCode === code) renderDetail(code);
-        toast(changed ? '已联网更新官方概念/主业' : '已是最新（或网络不可用）');
+        toast(changed ? '已联网更新官方概念/主业' : '已是最新（概念与东财一致）');
+      }).catch(function (e) {
+        if (state.view === 'detail' && state.detailCode === code) {
+          var b = $('detailNet'); if (b) b.textContent = '↻ 刷新';
+        }
+        toast('联网失败：' + e.message, 3500);
       });
     };
     if (window.NetStock && state.autoNet && (!s.netAt || Date.now() - s.netAt > 6 * 3600 * 1000)) {
@@ -4970,7 +5167,7 @@ var BUILTIN_STOCKS = [
           DB.saveDB(db);
           if (state.view === 'detail' && state.detailCode === code) renderDetail(code);
         }
-      });
+      }).catch(function () { /* 自动核对失败不打扰，手动刷新会显示原因 */ });
     }
     $('detailStar').onclick = function () {
       s.star = !s.star;
@@ -5249,7 +5446,7 @@ var BUILTIN_STOCKS = [
       $('autoNetChk').onchange = function () {
         state.autoNet = this.checked;
         if (window.NetStock) NetStock.setAutoEnabled(state.autoNet);
-        if (state.autoNet) triggerSearchNet(); else { state.netToken++; setNetStat(''); }
+        if (state.autoNet) triggerSearchNet({ mode: 'launch' }); else { state.netToken++; setNetStat(''); }
         toast(state.autoNet ? '已开启自动联网核对' : '已关闭，纯离线使用');
       };
     }
@@ -5301,6 +5498,7 @@ var BUILTIN_STOCKS = [
     };
 
     $('btnOnlineUpdate').onclick = onlineUpdate;
+    if ($('btnNetAll')) $('btnNetAll').onclick = fullNetUpdate;
 
     $('btnExportJSON').onclick = function () {
       download('A股主板选股_备份_' + new Date().toISOString().slice(0, 10) + '.json',
@@ -5339,7 +5537,8 @@ var BUILTIN_STOCKS = [
 
   // ---------------- 启动 ----------------
   bind();
-  switchView('search');
+  renderSearch();
+  triggerSearchNet({ mode: 'launch' });
   backupReminder();
 })();
 
