@@ -219,22 +219,24 @@ a{text-decoration:none}
 .fd-chart{background:var(--panel);border:1px solid var(--line);border-radius:12px;padding:10px 12px 8px;margin-bottom:8px}
 .fd-chart-head{display:flex;justify-content:space-between;align-items:baseline;gap:8px;font-size:12px;font-weight:600;color:var(--txt)}
 .fd-chart-sub{font-size:10px;font-weight:400;color:var(--muted);white-space:nowrap}
-.fd-bars{display:flex;align-items:flex-end;gap:6px;overflow-x:auto;padding:12px 0 2px;-webkit-overflow-scrolling:touch}
-.fd-bar-col{flex:1 0 40px;min-width:40px;display:flex;flex-direction:column;align-items:center;height:132px}
-.fd-bar-val{font-size:10px;color:var(--sub);line-height:1.2;margin-bottom:3px;white-space:nowrap}
+.fd-bars{display:flex;align-items:flex-end;gap:1.5px;overflow-x:auto;padding:8px 12px 2px;-webkit-overflow-scrolling:touch}
+.fd-bar-col{position:relative;flex:1 0 14px;min-width:14px;display:flex;flex-direction:column;align-items:center;height:126px;padding-top:13px}
+.fd-bar-val{position:absolute;top:0;left:50%;transform:translateX(-50%);font-size:9px;color:var(--sub);line-height:1.2;white-space:nowrap;visibility:hidden;pointer-events:none}
+.fd-bar-col.sel .fd-bar-val{visibility:visible}
 .fd-bar-val.up{color:var(--up)}
 .fd-bar-val.down{color:var(--down)}
 .fd-bar-val.flat{color:var(--muted)}
-.fd-bar-col.last .fd-bar-val{font-weight:700}
+.fd-bar-col.sel .fd-bar-val{font-weight:700}
 .fd-bar-track{flex:1;width:100%;display:flex;align-items:flex-end;justify-content:center;border-bottom:1px solid var(--line)}
-.fd-bar{width:66%;max-width:22px;border-radius:4px 4px 0 0;background:var(--muted);min-height:2px}
+.fd-bar{width:76%;max-width:16px;border-radius:2px 2px 0 0;background:var(--muted);min-height:2px}
 .fd-bar.up{background:var(--up)}
 .fd-bar.down{background:var(--down)}
 .fd-bar.flat{background:#6b7994}
 .fd-bar.none{background:var(--line)}
-.fd-bar-day{font-size:10px;color:var(--muted);margin-top:4px;white-space:nowrap}
-.fd-bar-col.last .fd-bar-day{color:var(--txt);font-weight:600}
-.fd-chart-foot{font-size:11px;color:var(--sub);padding-top:6px;border-top:1px dashed var(--line);margin-top:6px}
+.fd-bar-day{font-size:9px;color:var(--muted);margin-top:3px;white-space:nowrap;letter-spacing:-.3px}
+.fd-bar-col.sel .fd-bar-day{color:var(--txt);font-weight:600}
+.fd-bar-col.sel .fd-bar{box-shadow:0 0 0 1px rgba(255,255,255,.28)}
+.fd-chart-foot{font-size:11px;color:var(--sub);padding-top:6px;border-top:1px dashed var(--line);margin-top:6px;line-height:1.5}
 .fd-chart-empty{font-size:12px;color:var(--muted);padding:18px 0;text-align:center}
 .fd-name{font-weight:600;color:var(--txt)}
 nav button{font-size:13px}
@@ -248,6 +250,17 @@ nav button{font-size:13px}
 .pb-net-txt.muted{color:var(--muted)}
 .pb-netbar .btn{flex:none}
 .pb-netbar .btn:disabled{opacity:.6}
+
+/* 自选页 & 回踩行内星标 */
+.pb-star{display:inline-block;width:13px;margin-right:1px;color:var(--muted);font-size:12px;line-height:1;cursor:pointer;vertical-align:baseline}
+.pb-star.on{color:var(--gold)}
+.wt-table{max-height:68vh}
+.wt-sort{cursor:pointer}
+.wt-kind{font-size:10px;padding:1px 4px;border-radius:5px;white-space:nowrap}
+.wt-lim{background:rgba(255,91,91,.16);color:var(--up)}
+.wt-pb{background:rgba(91,140,255,.18);color:#9fc0ff}
+.wt-del{font-size:10px;color:var(--sub);border:1px solid var(--line);border-radius:6px;padding:2px 5px;background:transparent}
+.wt-del:active{background:var(--panel2)}
 
 </style>
 </head>
@@ -296,6 +309,12 @@ nav button{font-size:13px}
   <section id="view-pb" class="view">
     <div class="pb-netbar" id="pbNetBar"><span class="pb-net-txt">内置数据 · 下拉或点右侧刷新更新</span><button class="btn sm ghost" data-pb-refresh>↻ 刷新</button></div>
     <div id="pbContent"></div>
+  </section>
+
+  <!-- 自选 -->
+  <section id="view-watch" class="view">
+    <div class="pb-netbar" id="watchNetBar"><span class="pb-net-txt">自选票随刷新自动更新</span><button class="btn sm ghost" data-pb-refresh>↻ 刷新</button></div>
+    <div id="watchContent"></div>
   </section>
 
   <!-- 资金流向 · 多日矩阵 -->
@@ -373,9 +392,10 @@ AI 或 算力           或者：只有写"或/OR"才是二选一
       <ul>
         <li><b>回踩</b>：单面板平铺所有选出的票，每只带自己的日期；主表头 8 个两字列（日期/板块/股价/今日/距首/前高/量能/评分）可点表头双向排序，其余字段横向滑动；点行看 K 线标注图（首板日、买点日、止损参考线）。</li>
         <li><b>资金</b>：资金流向多日矩阵，按交易日逐日采集成交额/净流入/涨跌幅，点子列表头双向排序，点板块行看累计资金曲线；交易日 15:00 后下拉刷新自动采集。</li>
+        <li><b>自选</b>：回踩页每行名称前点 ☆（或点行看 K 线弹窗里点「加入自选」）即可加入「自选」页，下拉刷新后自选里的股价/今日/距首/前高/评分同步更新；点「移出」取消。</li>
         <li>回踩逻辑严格按真涨停结构识别 + 均线金叉 + 6 道过滤 + 100 分评分，只排序不拦截，不做任何买入/交易功能。</li>
       </ul>
-      <p id="aboutVersion" style="color:var(--muted)">A股主板选股工具 v2.6 · 3054只主板票内置 · 涨停回踩 + 资金矩阵 · 下拉刷新自动联网 · 数据更新于 2026-12-28</p>
+      <p id="aboutVersion" style="color:var(--muted)">A股主板选股工具 v2.8 · 3054只主板票内置 · 涨停回踩 + 资金矩阵 · 下拉刷新自动联网 · 数据更新于 2026-12-28</p>
     </div>
 
     <div class="panel">
@@ -388,7 +408,7 @@ AI 或 算力           或者：只有写"或/OR"才是二选一
     <div class="panel">
       <h2>规则说明</h2>
       <p>只做 A股主板：600/601/603/605/000/001/002/003 开头。自动过滤 300/301 创业板、688/689 科创板、4/8/920 北交所、ST/*ST/退市股。回踩与资金页仅做选股展示，不做买入、仓位、止盈止损等交易层功能。</p>
-      <p style="color:var(--muted)">版本 v2.6 · 下拉刷新自动联网 · 同音字库可在源码 pinyin.js 中无限扩展</p>
+      <p style="color:var(--muted)">版本 v2.8 · 下拉刷新自动联网 · 同音字库可在源码 pinyin.js 中无限扩展</p>
     </div>
   </section>
 </main>
@@ -396,6 +416,7 @@ AI 或 算力           或者：只有写"或/OR"才是二选一
 <nav>
   <button data-view="search" class="active"><span class="ico">🔍</span>选股</button>
   <button data-view="pb"><span class="ico">📈</span>回踩</button>
+  <button data-view="watch"><span class="ico">⭐</span>自选</button>
   <button data-view="fund"><span class="ico">💰</span>资金</button>
   <button data-view="maintenance"><span class="ico">🛠</span>维护</button>
   <button data-view="help"><span class="ico">❓</span>帮助</button>
@@ -5350,7 +5371,13 @@ window.PULLBACK_DATA={"date":"2026-12-28","updated":"2026-12-28 14:51:00","cal":
 
     var body = r.rows.map(function (row, i) {
       var tds = COLS.map(function (c) {
-        return '<span class="pb-td" style="width:' + c.w + 'px;flex:none">' + cell(row, c.key) + '</span>';
+        var inner = cell(row, c.key);
+        if (c.key === 'name') {
+          var on = root.Watch && root.Watch.has(row.code);
+          inner = '<span class="pb-star' + (on ? ' on' : '') + '" data-pb-star="' + esc(row.code) + '" title="加入/移出自选">' +
+            (on ? '★' : '☆') + '</span>' + inner;
+        }
+        return '<span class="pb-td" style="width:' + c.w + 'px;flex:none">' + inner + '</span>';
       }).join('') + EXTRA.map(function (c) {
         return '<span class="pb-td" style="width:' + c.w + 'px;flex:none;border-left:0.5px solid var(--border)">' + cell(row, c.key) + '</span>';
       }).join('');
@@ -5388,6 +5415,20 @@ window.PULLBACK_DATA={"date":"2026-12-28","updated":"2026-12-28 14:51:00","cal":
     });
     Array.prototype.forEach.call(box.querySelectorAll('[data-pb-i]'), function (el) {
       el.onclick = function () { showKline(r.rows[Number(el.getAttribute('data-pb-i'))]); };
+    });
+    Array.prototype.forEach.call(box.querySelectorAll('[data-pb-star]'), function (el) {
+      el.onclick = function (e) {
+        e.stopPropagation();
+        if (!root.Watch) return;
+        var code = el.getAttribute('data-pb-star');
+        var row = r.rows.filter(function (x) { return x.code === code; })[0];
+        if (!row) return;
+        var added = root.Watch.toggle(row);
+        var msg = added ? '★ 已加入自选：' + row.name : '已移出自选：' + row.name;
+        if (root.toast) root.toast(msg); else console.log(msg);
+        render();
+        if (root.Watch) root.Watch.render();
+      };
     });
     var pb = $('pbParamBtn');
     if (pb) pb.onclick = function () { state.paramOpen = !state.paramOpen; render(); };
@@ -5451,9 +5492,12 @@ window.PULLBACK_DATA={"date":"2026-12-28","updated":"2026-12-28 14:51:00","cal":
     if (old) old.remove();
     var mod = document.createElement('div');
     mod.className = 'pb-modal';
+    var watched = root.Watch && root.Watch.has(row.code);
     mod.innerHTML = '<div class="pb-modal-inner">' +
       '<div class="pb-modal-head"><b>' + esc(row.name) + ' ' + esc(row.code) + '</b>' +
-      '<button class="btn sm" id="pbClose">关闭</button></div>' +
+      '<span style="display:flex;gap:6px"><button class="btn sm' + (watched ? ' primary' : '') + '" id="pbModalStar">' +
+      (watched ? '★ 已自选' : '☆ 加入自选') + '</button>' +
+      '<button class="btn sm" id="pbClose">关闭</button></span></div>' +
       '<div class="pb-modal-sub">' + esc(row.board) + ' · 日期 ' + esc(row.date) +
       ' · 涨停涨幅 ' + fmtP(row.firstZdp) + '% · 评分 ' + (row.score || 0) + '</div>' +
       svg +
@@ -5462,6 +5506,16 @@ window.PULLBACK_DATA={"date":"2026-12-28","updated":"2026-12-28 14:51:00","cal":
       '</div>';
     document.body.appendChild(mod);
     $('pbClose').onclick = function () { mod.remove(); };
+    var mstar = $('pbModalStar');
+    if (mstar) mstar.onclick = function () {
+      if (!root.Watch) return;
+      var added = root.Watch.toggle(row);
+      mstar.textContent = added ? '★ 已自选' : '☆ 加入自选';
+      mstar.className = 'btn sm' + (added ? ' primary' : '');
+      if (root.toast) root.toast(added ? '★ 已加入自选：' + row.name : '已移出自选：' + row.name);
+      render();
+      root.Watch.render();
+    };
     mod.onclick = function (e) { if (e.target === mod) mod.remove(); };
   }
 
@@ -5469,11 +5523,12 @@ window.PULLBACK_DATA={"date":"2026-12-28","updated":"2026-12-28 14:51:00","cal":
     if (!state.result) return [];
     return state.result.rows.map(function (r) { return r.code; });
   }
+  function rows() { return state.result ? state.result.rows : []; }
   function data() { return state.data; }
   function onRefreshed() { recompute(); render(); }
 
   root.PBUI = { init: init, render: render, showKline: showKline,
-    currentCodes: currentCodes, data: data, onRefreshed: onRefreshed, state: state };
+    currentCodes: currentCodes, rows: rows, data: data, onRefreshed: onRefreshed, state: state };
 })(typeof window !== 'undefined' ? window : globalThis);
 
 </script>
@@ -5485,7 +5540,7 @@ window.PULLBACK_DATA={"date":"2026-12-28","updated":"2026-12-28 14:51:00","cal":
   'use strict';
 
   var KEY = 'astock_fund_matrix_v1';
-  var state = { store: null, sortDay: '', sortField: 'zljlr', sortDir: -1 };
+  var state = { store: null, sortDay: '', sortField: 'zljlr', sortDir: -1, chartDay: '' };
 
   function $(id) { return document.getElementById(id); }
   function esc(s) {
@@ -5571,6 +5626,7 @@ window.PULLBACK_DATA={"date":"2026-12-28","updated":"2026-12-28 14:51:00","cal":
     state.store.totals = keepT;
     save();
     state.sortDay = dayList()[0] || '';
+    state.chartDay = '';
     return d;
   }
   function needAutoCapture() {
@@ -5662,40 +5718,51 @@ window.PULLBACK_DATA={"date":"2026-12-28","updated":"2026-12-28 14:51:00","cal":
     var valid = series.filter(function (x) { return x.val > 0; });
     var mx = 0;
     valid.forEach(function (x) { if (x.val > mx) mx = x.val; });
+    // 柱子排布紧凑：天数多时每列 14px 只显示「日」；点柱子看当日数值
+    var dense = series.length > 8;
+    var selDay = state.chartDay && days.indexOf(state.chartDay) >= 0 ? state.chartDay : days[0];
     var barsHtml = '';
     if (!valid.length) {
       barsHtml = '<div class="fd-chart-empty">暂无成交额数据，下拉刷新采集后再看</div>';
     } else {
       series.forEach(function (x, i) {
+        var on = x.day === selDay ? ' sel' : '';
+        var label = dense ? x.day.slice(8) : x.day.slice(5);
         if (!(x.val > 0)) {
-          barsHtml += '<div class="fd-bar-col"><span class="fd-bar-val">—</span>' +
+          barsHtml += '<div class="fd-bar-col' + on + '" data-fday="' + esc(x.day) + '"><span class="fd-bar-val">—</span>' +
             '<div class="fd-bar-track"><div class="fd-bar none" style="height:2px"></div></div>' +
-            '<span class="fd-bar-day">' + esc(x.day.slice(5)) + '</span></div>';
+            '<span class="fd-bar-day">' + esc(label) + '</span></div>';
           return;
         }
         var h = Math.max(4, Math.round(x.val / mx * 100));
         var dir = i === 0 || !(x.prev > 0) ? 'flat' : (x.val > x.prev ? 'up' : (x.val < x.prev ? 'down' : 'flat'));
         var isLast = i === series.length - 1;
-        barsHtml += '<div class="fd-bar-col' + (isLast ? ' last' : '') + '" data-fday="' + esc(x.day) + '">' +
+        barsHtml += '<div class="fd-bar-col' + (isLast ? ' last' : '') + on + '" data-fday="' + esc(x.day) + '" title="' + esc(x.day) + '">' +
           '<span class="fd-bar-val ' + dir + '">' + Math.round(x.val) + '</span>' +
           '<div class="fd-bar-track"><div class="fd-bar ' + dir + '" style="height:' + h + '%"></div></div>' +
-          '<span class="fd-bar-day">' + esc(x.day.slice(5)) + '</span></div>';
+          '<span class="fd-bar-day">' + esc(label) + '</span></div>';
       });
     }
-    var lastV = series.length ? series[series.length - 1] : null;
-    var prevV = series.length > 1 ? series[series.length - 2] : null;
-    var foot = '单位：亿元';
-    if (lastV && lastV.val > 0 && prevV && prevV.val > 0) {
-      var diff = lastV.val - prevV.val;
-      var rate = prevV.val > 0 ? diff / prevV.val * 100 : 0;
-      foot = '最新 ' + esc(lastV.day.slice(5)) + ' 总成交额 ' + Math.round(lastV.val) + ' 亿 · 较前日 ' +
-        '<span class="' + cls(diff) + '">' + (diff > 0 ? '+' : '') + Math.round(diff) + ' 亿（' + fmtPct(rate) + '%）</span>';
-    } else if (lastV && lastV.val > 0) {
-      foot = '最新 ' + esc(lastV.day.slice(5)) + ' 总成交额 ' + Math.round(lastV.val) + ' 亿 · 再采一天即可看增减';
+    var selIdx = -1;
+    series.forEach(function (x, i) { if (x.day === selDay) selIdx = i; });
+    var selV = selIdx >= 0 ? series[selIdx] : null;
+    var prevV = selIdx > 0 ? series[selIdx - 1] : null;
+    var foot = '点柱子看当日数值 · 单位：亿元';
+    if (selV && selV.val > 0) {
+      var isLatest = selV.day === series[series.length - 1].day;
+      var name = isLatest ? '最新' : '';
+      if (prevV && prevV.val > 0) {
+        var diff = selV.val - prevV.val;
+        var rate = prevV.val > 0 ? diff / prevV.val * 100 : 0;
+        foot = name + ' ' + esc(selV.day.slice(5)) + ' 总成交额 ' + Math.round(selV.val) + ' 亿 · 较前日 ' +
+          '<span class="' + cls(diff) + '">' + (diff > 0 ? '+' : '') + Math.round(diff) + ' 亿（' + fmtPct(rate) + '%）</span>';
+      } else {
+        foot = name + ' ' + esc(selV.day.slice(5)) + ' 总成交额 ' + Math.round(selV.val) + ' 亿 · 首日无对比';
+      }
     }
     var chartHtml =
       '<div class="fd-chart">' +
-      '<div class="fd-chart-head"><span>每日总成交额（亿）</span><span class="fd-chart-sub">较前一日 红增 / 绿减 · 共 ' + valid.length + ' 天</span></div>' +
+      '<div class="fd-chart-head"><span>每日总成交额（亿）</span><span class="fd-chart-sub">红增 / 绿减 · 共 ' + valid.length + ' 天 · 点柱子看数值</span></div>' +
       '<div class="fd-bars">' + barsHtml + '</div>' +
       '<div class="fd-chart-foot">' + foot + '</div>' +
       '</div>';
@@ -5724,6 +5791,13 @@ window.PULLBACK_DATA={"date":"2026-12-28","updated":"2026-12-28 14:51:00","cal":
     });
     Array.prototype.forEach.call(box.querySelectorAll('[data-fd-i]'), function (el) {
       el.onclick = function () { showCurve(rows[Number(el.getAttribute('data-fd-i'))]); };
+    });
+    Array.prototype.forEach.call(box.querySelectorAll('.fd-bar-col[data-fday]'), function (el) {
+      el.onclick = function () {
+        var d = el.getAttribute('data-fday');
+        state.chartDay = state.chartDay === d ? '' : d;
+        render();
+      };
     });
   }
 
@@ -5776,6 +5850,210 @@ window.PULLBACK_DATA={"date":"2026-12-28","updated":"2026-12-28 14:51:00","cal":
 </script>
 <script>
 /* ============================================================
+ * watch.js —— 「自选」页：从回踩/涨停票加入自选，独立本地保存，随刷新更新
+ * ============================================================ */
+(function (root) {
+  'use strict';
+
+  var KEY = 'astock_watch_v1';
+  var FIELDS = ['name', 'board', 'date', 'kind', 'price', 'todayChg', 'distFirst', 'distHigh',
+    'score', 'volText', 'firstZdp', 'session', 'fbt', 'lbc', 'pullDays', 'buyPrice', 'deviate',
+    'scoreDetail', 'high60', 'firstOpen'];
+  var state = { items: [], sortKey: 'addAt', sortDir: -1 };
+  var COLS = [
+    { key: 'name', label: '名称', w: 74 },
+    { key: 'kind', label: '类型', w: 30 },
+    { key: 'date', label: '入选日', w: 38 },
+    { key: 'price', label: '股价', w: 36 },
+    { key: 'todayChg', label: '今日', w: 38 },
+    { key: 'distFirst', label: '距首', w: 38 },
+    { key: 'distHigh', label: '前高', w: 36 },
+    { key: 'volText', label: '量能', w: 32 },
+    { key: 'score', label: '评分', w: 28 },
+    { key: 'act', label: '操作', w: 34 }
+  ];
+
+  function $(id) { return document.getElementById(id); }
+  function esc(s) {
+    return String(s == null ? '' : s).replace(/[&<>"']/g, function (c) {
+      return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c];
+    });
+  }
+  function fmtP(x) { return (x > 0 ? '+' : '') + (Math.round(x * 100) / 100).toFixed(2); }
+  function chgCls(x) { return x > 0 ? 'up' : (x < 0 ? 'down' : ''); }
+  function toast(m) { if (root.toast) root.toast(m); }
+
+  function load() {
+    var raw = null;
+    try { raw = JSON.parse(localStorage.getItem(KEY) || 'null'); } catch (e) {}
+    state.items = (raw && raw.items && raw.items.length) ? raw.items : [];
+  }
+  function save() {
+    try { localStorage.setItem(KEY, JSON.stringify({ v: 1, items: state.items })); } catch (e) {}
+  }
+  function init() { if (!state.items.length) load(); }
+
+  function has(code) {
+    for (var i = 0; i < state.items.length; i++) if (state.items[i].code === code) return true;
+    return false;
+  }
+  function indexOf(code) {
+    for (var i = 0; i < state.items.length; i++) if (state.items[i].code === code) return i;
+    return -1;
+  }
+  function pick(row) {
+    var o = { code: row.code, addAt: Date.now() };
+    FIELDS.forEach(function (k) { if (row[k] != null) o[k] = row[k]; });
+    return o;
+  }
+  function add(row) {
+    if (!row || !row.code) return false;
+    if (has(row.code)) return false;
+    state.items.unshift(pick(row));
+    save();
+    return true;
+  }
+  function remove(code) {
+    var i = indexOf(code);
+    if (i < 0) return false;
+    state.items.splice(i, 1);
+    save();
+    return true;
+  }
+  function toggle(row) {
+    if (!row || !row.code) return false;
+    if (has(row.code)) { remove(row.code); return false; }
+    return add(row);
+  }
+
+  // 刷新后用回踩引擎的最新结果重算自选里的行情字段
+  function syncFromRows(rows) {
+    if (!rows || !rows.length) return 0;
+    var map = {};
+    rows.forEach(function (r) { if (r && r.code) map[r.code] = r; });
+    var n = 0;
+    state.items.forEach(function (it) {
+      var r = map[it.code];
+      if (!r) return;
+      FIELDS.forEach(function (k) { if (r[k] != null) it[k] = r[k]; });
+      n++;
+    });
+    if (n) save();
+    return n;
+  }
+  // 不在回踩结果里的自选票，用实时行情补价格/今日涨幅（距首用加入时记录的首板开盘价算）
+  function syncRT(rt) {
+    if (!rt) return;
+    var n = 0;
+    state.items.forEach(function (it) {
+      var r = rt[it.code];
+      if (!r) return;
+      var price = Array.isArray(r) ? Number(r[0]) : Number(r.price);
+      var chg = Array.isArray(r) ? Number(r[3]) : Number(r.chg);
+      if (price > 0) { it.price = price; n++; }
+      if (isFinite(chg)) it.todayChg = chg;
+      if (it.firstOpen > 0 && price > 0) it.distFirst = Math.round((price / it.firstOpen - 1) * 10000) / 100;
+    });
+    if (n) save();
+  }
+
+  function sort() {
+    var k = state.sortKey, dir = state.sortDir;
+    state.items.sort(function (a, b) {
+      var va = a[k], vb = b[k];
+      if (typeof va === 'number' && typeof vb === 'number') return (va - vb) * dir;
+      va = String(va == null ? '' : va); vb = String(vb == null ? '' : vb);
+      if (va === vb) return (b.addAt || 0) - (a.addAt || 0);
+      return (va < vb ? -1 : 1) * dir;
+    });
+  }
+
+  function cell(it, key) {
+    switch (key) {
+      case 'name': return esc(it.name) + '<br><span class="pb-code">' + esc(it.code) + '</span>';
+      case 'kind': return it.kind === 'limit' ? '<span class="wt-kind wt-lim">涨停</span>' : '<span class="wt-kind wt-pb">回踩</span>';
+      case 'date': return esc(String(it.date || '').slice(5));
+      case 'price': return it.price ? Number(it.price).toFixed(2) : '—';
+      case 'todayChg': return '<span class="' + chgCls(it.todayChg) + '">' + fmtP(it.todayChg) + '</span>';
+      case 'distFirst': return '<span class="' + chgCls(it.distFirst) + '">' + fmtP(it.distFirst) + '</span>';
+      case 'distHigh': return it.high60 ? '<span class="down">-' + fmtP(it.distHigh) + '</span>' : '—';
+      case 'volText': return esc(it.volText || '—');
+      case 'score': return '<b>' + (it.score || 0) + '</b>';
+      case 'act': return '<button class="wt-del" data-wt-del="' + esc(it.code) + '">移出</button>';
+      default: return '';
+    }
+  }
+
+  function render() {
+    var box = $('watchContent');
+    if (!box) return;
+    init();
+    if (!state.items.length) {
+      box.innerHTML =
+        '<div class="pb-market"><span>⭐ 自选</span><span class="pb-mkt-sub">回踩票加入自选后在这里跟踪</span></div>' +
+        '<div class="empty"><span class="big">☆</span>还没有自选票<br>去「回踩」页点每行名称前的 ☆ 加入自选</div>';
+      return;
+    }
+    sort();
+    var head = COLS.map(function (c) {
+      var sortable = ['price', 'todayChg', 'distFirst', 'distHigh', 'score', 'date'].indexOf(c.key) >= 0;
+      var act = state.sortKey === c.key ? (state.sortDir < 0 ? ' ↓' : ' ↑') : '';
+      return '<span class="pb-th' + (sortable ? ' wt-sort' : '') + (state.sortKey === c.key ? ' on' : '') + '"' +
+        (sortable ? ' data-wt-sort="' + c.key + '"' : '') + ' style="width:' + c.w + 'px;flex:none">' + c.label + act + '</span>';
+    }).join('');
+    var body = state.items.map(function (it, i) {
+      var tds = COLS.map(function (c) {
+        return '<span class="pb-td" style="width:' + c.w + 'px;flex:none">' + cell(it, c.key) + '</span>';
+      }).join('');
+      return '<div class="pb-row" data-wt-i="' + i + '">' + tds + '</div>';
+    }).join('');
+    var limCnt = state.items.filter(function (x) { return x.kind === 'limit'; }).length;
+    box.innerHTML =
+      '<div class="pb-market"><span>⭐ 自选 <b>' + state.items.length + '</b> 只</span>' +
+      '<span class="pb-mkt-sub">涨停 ' + limCnt + ' · 回踩 ' + (state.items.length - limCnt) + ' · 下拉刷新自动更新</span></div>' +
+      '<div class="pb-hint">点表头「股价/今日/距首/前高/评分/入选日」双向排序 · 点行看K线 · 点「移出」取消自选</div>' +
+      '<div class="pb-table wt-table"><div class="pb-head">' + head + '</div>' + body + '</div>';
+
+    Array.prototype.forEach.call(box.querySelectorAll('[data-wt-sort]'), function (el) {
+      el.onclick = function () {
+        var k = el.getAttribute('data-wt-sort');
+        if (state.sortKey === k) state.sortDir = -state.sortDir;
+        else { state.sortKey = k; state.sortDir = (k === 'date' || k === 'score' || k === 'price') ? -1 : 1; }
+        render();
+      };
+    });
+    Array.prototype.forEach.call(box.querySelectorAll('[data-wt-del]'), function (el) {
+      el.onclick = function (e) {
+        e.stopPropagation();
+        var code = el.getAttribute('data-wt-del');
+        var it = state.items.filter(function (x) { return x.code === code; })[0];
+        remove(code);
+        toast('已移出自选：' + (it ? it.name : code));
+        render();
+        if (root.PBUI) root.PBUI.render();
+      };
+    });
+    Array.prototype.forEach.call(box.querySelectorAll('[data-wt-i]'), function (el) {
+      el.onclick = function () {
+        var it = state.items[Number(el.getAttribute('data-wt-i'))];
+        var rows = (root.PBUI && root.PBUI.rows) ? root.PBUI.rows() : [];
+        var row = rows.filter(function (r) { return r.code === it.code; })[0];
+        if (row && root.PBUI) root.PBUI.showKline(row);
+        else toast('该票不在当前回踩结果里，下拉刷新后再看K线');
+      };
+    });
+  }
+
+  function list() { return state.items.slice(); }
+  function clearAll() { state.items = []; save(); }
+
+  root.Watch = { init: init, render: render, add: add, remove: remove, has: has, toggle: toggle,
+    syncFromRows: syncFromRows, syncRT: syncRT, list: list, clearAll: clearAll, state: state };
+})(typeof window !== 'undefined' ? window : globalThis);
+
+</script>
+<script>
+/* ============================================================
  * app.js —— 界面逻辑 / 自动联网 / 下拉刷新 / 个人数据
  * v2.3: 移除全部手动粘贴/导入，改为下拉刷新自动更新
  * ============================================================ */
@@ -5814,6 +6092,7 @@ window.PULLBACK_DATA={"date":"2026-12-28","updated":"2026-12-28 14:51:00","cal":
     document.body.appendChild(el);
     setTimeout(function () { el.remove(); }, ms || 2600);
   }
+  window.toast = toast;
   function download(filename, text, type) {
     var blob = new Blob([text], { type: type || 'text/plain;charset=utf-8' });
     var url = URL.createObjectURL(blob);
@@ -5849,6 +6128,7 @@ window.PULLBACK_DATA={"date":"2026-12-28","updated":"2026-12-28 14:51:00","cal":
     if (v === 'search') { renderSearch(); triggerSearchNet(); }
     if (v === 'pb' && window.PBUI) PBUI.render();
     if (v === 'fund' && window.Fund) Fund.render();
+    if (v === 'watch' && window.Watch) Watch.render();
     if (v === 'maintenance') renderMaintenance();
   }
 
@@ -5922,7 +6202,7 @@ window.PULLBACK_DATA={"date":"2026-12-28","updated":"2026-12-28 14:51:00","cal":
   // 回踩 / 资金页常驻刷新状态条（与顶部状态联动，刷新中禁用按钮）
   function setPBNetStat(text, kind, busy) {
     setNetStat(text, kind);
-    ['pbNetBar', 'fundNetBar'].forEach(function (id) {
+    ['pbNetBar', 'fundNetBar', 'watchNetBar'].forEach(function (id) {
       var bar = $(id);
       if (!bar) return;
       var sp = bar.querySelector('.pb-net-txt');
@@ -6023,6 +6303,11 @@ window.PULLBACK_DATA={"date":"2026-12-28","updated":"2026-12-28 14:51:00","cal":
     }).then(function (r) {
       PBUI.onRefreshed();
       if (window.Fund) Fund.capture(p.boards);
+      if (window.Watch) {
+        Watch.syncFromRows(PBUI.rows ? PBUI.rows() : []);
+        Watch.syncRT(p.rt);
+        Watch.render();
+      }
       var changed = pbSig(p) !== before;
       var d = new Date(), hm = ('0' + d.getHours()).slice(-2) + ':' + ('0' + d.getMinutes()).slice(-2);
       var todayLim = (p.zt || []).filter(function (z) { return z[7] === p.date; }).length;
@@ -6036,7 +6321,7 @@ window.PULLBACK_DATA={"date":"2026-12-28","updated":"2026-12-28 14:51:00","cal":
       toast('联网失败：' + e.message, 3500);
     }).then(function () {
       state.pbBusy = false;
-      ['pbNetBar', 'fundNetBar'].forEach(function (id) {
+      ['pbNetBar', 'fundNetBar', 'watchNetBar'].forEach(function (id) {
         var b = $(id); if (!b) return;
         var btn = b.querySelector('[data-pb-refresh]');
         if (btn) { btn.disabled = false; btn.textContent = '↻ 刷新'; }
@@ -6047,7 +6332,7 @@ window.PULLBACK_DATA={"date":"2026-12-28","updated":"2026-12-28 14:51:00","cal":
 
   // 下拉刷新入口（iOS 原生 UIRefreshControl / 浏览器手势）：强制核对当前结果，有变化明确提示
   window.__pullRefresh = function () {
-    if (state.view === 'pb' || state.view === 'fund') { pullRefreshPB(); return; }
+    if (state.view === 'pb' || state.view === 'fund' || state.view === 'watch') { pullRefreshPB(); return; }
     if (state.fullBusy) { toast('全量更新进行中，请稍候'); endNativeRefresh(); return; }
     if (!window.NetStock) {
       setNetStat('✕ 联网组件缺失', 'err'); toast('联网组件缺失', 3000);
@@ -6292,11 +6577,11 @@ window.PULLBACK_DATA={"date":"2026-12-28","updated":"2026-12-28 14:51:00","cal":
       box.classList.toggle('ready', !!ready);
     }
     document.addEventListener('touchstart', function (e) {
-      if ((state.view !== 'search' && state.view !== 'pb' && state.view !== 'fund') || window.scrollY > 0 || e.touches.length !== 1) return;
+      if ((state.view !== 'search' && state.view !== 'pb' && state.view !== 'fund' && state.view !== 'watch') || window.scrollY > 0 || e.touches.length !== 1) return;
       startY = e.touches[0].clientY; pulling = true;
     }, { passive: true });
     document.addEventListener('touchmove', function (e) {
-      if (!pulling || (state.view !== 'search' && state.view !== 'pb' && state.view !== 'fund')) return;
+      if (!pulling || (state.view !== 'search' && state.view !== 'pb' && state.view !== 'fund' && state.view !== 'watch')) return;
       var d = e.touches[0].clientY - startY;
       if (d > 0 && window.scrollY <= 0) setPull(Math.min(d * 0.55, 90), d > 100);
     }, { passive: true });
@@ -6366,8 +6651,13 @@ window.PULLBACK_DATA={"date":"2026-12-28","updated":"2026-12-28 14:51:00","cal":
     if ($('btnMaintNetAll')) $('btnMaintNetAll').onclick = fullNetUpdate;
 
     $('btnExportJSON').onclick = function () {
+      var payload = db;
+      try {
+        payload = JSON.parse(JSON.stringify(db));
+        if (window.Watch) payload._watch = Watch.list();
+      } catch (e) { payload = db; }
       download('A股主板选股_备份_' + new Date().toISOString().slice(0, 10) + '.json',
-        JSON.stringify(db, null, 2), 'application/json;charset=utf-8');
+        JSON.stringify(payload, null, 2), 'application/json;charset=utf-8');
       try { localStorage.setItem(BACKUP_KEY, new Date().toISOString()); } catch (e) {}
       toast('已导出 JSON 备份');
       renderBackupStatus();
@@ -6383,8 +6673,16 @@ window.PULLBACK_DATA={"date":"2026-12-28","updated":"2026-12-28 14:51:00","cal":
             var d = JSON.parse(String(reader.result));
             if (!d || !d.stocks || typeof d.stocks !== 'object') throw new Error('文件格式不对');
             if (!confirm('确定用该备份恢复数据吗？\n当前手机里的标记、备注将被备份内容覆盖。')) return;
+            var wItems = d._watch;
+            delete d._watch;
             db = d; db.version = 3; if (!db.meta) db.meta = {};
             DB.saveDB(db);
+            if (window.Watch && Object.prototype.toString.call(wItems) === '[object Array]') {
+              Watch.clearAll();
+              wItems.forEach(function (it) { if (it && it.code) Watch.state.items.push(it); });
+              try { localStorage.setItem('astock_watch_v1', JSON.stringify({ v: 1, items: Watch.state.items })); } catch (e) {}
+              Watch.render();
+            }
             toast('备份已恢复：' + Object.keys(db.stocks).length + ' 只股票');
             renderSearch(); renderMaintenance();
           } catch (e) { toast('导入失败：' + e.message, 3500); }
@@ -6423,6 +6721,7 @@ window.PULLBACK_DATA={"date":"2026-12-28","updated":"2026-12-28 14:51:00","cal":
   // ---------------- 启动 ----------------
   bind();
   bindPullGesture();
+  if (window.Watch) { Watch.init(); Watch.render(); }
   if (window.PBUI) { PBUI.init(); PBUI.render(); }
   if (window.Fund) { Fund.init(); Fund.render(); }
   if (window.PBUI) {
