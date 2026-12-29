@@ -6,10 +6,27 @@ class ViewController: UIViewController, WKNavigationDelegate, WKScriptMessageHan
     private var webView: WKWebView!
     private var refreshControl: UIRefreshControl!
     private var netSeq = 0
+    private var kvDir: URL!
+    private let kvQueue = DispatchQueue(label: "selector.kv.store", qos: .utility)
 
     override func viewDidLoad() {
         super.viewDidLoad()
         view.backgroundColor = UIColor(red: 0.06, green: 0.08, blue: 0.13, alpha: 1.0)
+
+        // 原生文件存储：每个 key 一个文件，放在 Application Support/SelectorKV
+        // 启动时整包注入 window.__nativeKV，页面同步可读；写入走 kv 消息异步落盘，退出不丢
+        let fm = FileManager.default
+        let base = fm.urls(for: .applicationSupportDirectory, in: .userDomainMask).first!
+        kvDir = base.appendingPathComponent("SelectorKV", isDirectory: true)
+        try? fm.createDirectory(at: kvDir, withIntermediateDirectories: true)
+        var initial: [String: String] = [:]
+        if let files = try? fm.contentsOfDirectory(at: kvDir, includingPropertiesForKeys: nil) {
+            for f in files {
+                if let s = try? String(contentsOf: f, encoding: .utf8) {
+                    initial[f.lastPathComponent] = s
+                }
+            }
+        }
 
         let config = WKWebViewConfiguration()
         // 允许本地 file:// 页面访问同目录资源与 localStorage
@@ -17,8 +34,21 @@ class ViewController: UIViewController, WKNavigationDelegate, WKScriptMessageHan
         let prefs = WKWebpagePreferences()
         prefs.allowsContentJavaScript = true
         config.defaultWebpagePreferences = prefs
+        // 把已保存的数据注入页面（documentStart，早于页面所有脚本执行）
+        var kvJson = "{}"
+        if let d = try? JSONSerialization.data(withJSONObject: initial, options: []),
+           let s = String(data: d, encoding: .utf8) {
+            kvJson = s
+                .replacingOccurrences(of: "\u{2028}", with: "\\u2028")
+                .replacingOccurrences(of: "\u{2029}", with: "\\u2029")
+        }
+        let kvScript = WKUserScript(source: "window.__nativeKV=" + kvJson + ";",
+                                    injectionTime: .atDocumentStart, forMainFrameOnly: true)
+        config.userContentController.addUserScript(kvScript)
         // 原生网络桥：页面把请求交给原生 URLSession，绕过本地 file:// 的 CORS 限制
         config.userContentController.add(self, name: "net")
+        // 本地存储桥：页面写数据 -> 原生落盘
+        config.userContentController.add(self, name: "kv")
         // 下拉刷新结束回调
         config.userContentController.add(self, name: "refreshEnd")
 
@@ -80,6 +110,20 @@ class ViewController: UIViewController, WKNavigationDelegate, WKScriptMessageHan
         if message.name == "refreshEnd" {
             DispatchQueue.main.async { [weak self] in
                 self?.refreshControl?.endRefreshing()
+            }
+            return
+        }
+        if message.name == "kv" {
+            guard let body = message.body as? [String: Any], let k = body["k"] as? String else { return }
+            let safe = k.filter { $0.isLetter || $0.isNumber || $0 == "_" || $0 == "-" }
+            guard !safe.isEmpty, let dir = kvDir else { return }
+            let url = dir.appendingPathComponent(safe)
+            if let v = body["v"] as? String {
+                kvQueue.async {
+                    if let d = v.data(using: .utf8) { try? d.write(to: url, options: .atomic) }
+                }
+            } else {
+                kvQueue.async { try? FileManager.default.removeItem(at: url) }
             }
             return
         }
