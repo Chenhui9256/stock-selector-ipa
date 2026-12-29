@@ -127,17 +127,21 @@ class ViewController: UIViewController, WKNavigationDelegate, WKScriptMessageHan
         }.resume()
     }
 
+    // JSON 字符串字面量（纯文本，不再包成数组，否则页面里 text.indexOf / JSON.parse 会失效）
+    private func jsString(_ s: String) -> String {
+        if let d = try? JSONSerialization.data(withJSONObject: s, options: .fragmentsAllowed),
+           let out = String(data: d, encoding: .utf8) {
+            return out
+        }
+        return "\"\""
+    }
+
     private func evalCallback(_ id: Int, text: String?, err: String?) {
         var js = "if(window.__netCb)window.__netCb(\(id),"
-        if let t = text,
-           let encoded = try? JSONSerialization.data(withJSONObject: [t], options: []),
-           let s = String(data: encoded, encoding: .utf8) {
-            js += s + ",null)"
+        if let t = text {
+            js += jsString(t) + ",null)"
         } else {
-            let msg = err ?? "network error"
-            let encoded = (try? JSONSerialization.data(withJSONObject: [msg], options: []))
-                .flatMap { String(data: $0, encoding: .utf8) } ?? "\"network error\""
-            js += "null," + encoded + ")"
+            js += "null," + jsString(err ?? "network error") + ")"
         }
         webView.evaluateJavaScript(js, completionHandler: nil)
     }
