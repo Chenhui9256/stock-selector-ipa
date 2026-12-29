@@ -214,6 +214,16 @@ a{text-decoration:none}
   border-left:1px solid var(--line);background:var(--panel)}
 .fd-name{font-weight:600;color:var(--txt)}
 nav button{font-size:13px}
+/* 回踩 / 资金页常驻刷新状态条 */
+.pb-netbar{display:flex;align-items:center;justify-content:space-between;gap:8px;padding:9px 12px;
+  background:var(--panel);border:1px solid var(--line);border-radius:12px;margin-bottom:8px;font-size:12px}
+.pb-net-txt{color:var(--sub);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.pb-net-txt.ok{color:var(--down)}
+.pb-net-txt.busy{color:var(--gold)}
+.pb-net-txt.err{color:#ff7b7b}
+.pb-net-txt.muted{color:var(--muted)}
+.pb-netbar .btn{flex:none}
+.pb-netbar .btn:disabled{opacity:.6}
 
 </style>
 </head>
@@ -259,10 +269,16 @@ nav button{font-size:13px}
   </section>
 
   <!-- 涨停回踩（单面板） -->
-  <section id="view-pb" class="view"><div id="pbContent"></div></section>
+  <section id="view-pb" class="view">
+    <div class="pb-netbar" id="pbNetBar"><span class="pb-net-txt">内置数据 · 下拉或点右侧刷新更新</span><button class="btn sm ghost" data-pb-refresh>↻ 刷新</button></div>
+    <div id="pbContent"></div>
+  </section>
 
   <!-- 资金流向 · 多日矩阵 -->
-  <section id="view-fund" class="view"><div id="fundContent"></div></section>
+  <section id="view-fund" class="view">
+    <div class="pb-netbar" id="fundNetBar"><span class="pb-net-txt">内置数据 · 下拉或点右侧刷新更新</span><button class="btn sm ghost" data-pb-refresh>↻ 刷新</button></div>
+    <div id="fundContent"></div>
+  </section>
 
   <!-- 详情 -->
   <section id="view-detail" class="view"><div id="detailBody"></div></section>
@@ -335,7 +351,7 @@ AI 或 算力           或者：只有写"或/OR"才是二选一
         <li><b>资金</b>：资金流向多日矩阵，按交易日逐日采集成交额/净流入/涨跌幅，点子列表头双向排序，点板块行看累计资金曲线；交易日 15:00 后下拉刷新自动采集。</li>
         <li>回踩逻辑严格按真涨停结构识别 + 均线金叉 + 6 道过滤 + 100 分评分，只排序不拦截，不做任何买入/交易功能。</li>
       </ul>
-      <p id="aboutVersion" style="color:var(--muted)">A股主板选股工具 v2.5 · 3054只主板票内置 · 涨停回踩 + 资金矩阵 · 下拉刷新自动联网 · 数据更新于 2026-12-28</p>
+      <p id="aboutVersion" style="color:var(--muted)">A股主板选股工具 v2.6 · 3054只主板票内置 · 涨停回踩 + 资金矩阵 · 下拉刷新自动联网 · 数据更新于 2026-12-28</p>
     </div>
 
     <div class="panel">
@@ -348,7 +364,7 @@ AI 或 算力           或者：只有写"或/OR"才是二选一
     <div class="panel">
       <h2>规则说明</h2>
       <p>只做 A股主板：600/601/603/605/000/001/002/003 开头。自动过滤 300/301 创业板、688/689 科创板、4/8/920 北交所、ST/*ST/退市股。回踩与资金页仅做选股展示，不做买入、仓位、止盈止损等交易层功能。</p>
-      <p style="color:var(--muted)">版本 v2.5 · 下拉刷新自动联网 · 同音字库可在源码 pinyin.js 中无限扩展</p>
+      <p style="color:var(--muted)">版本 v2.6 · 下拉刷新自动联网 · 同音字库可在源码 pinyin.js 中无限扩展</p>
     </div>
   </section>
 </main>
@@ -5611,6 +5627,7 @@ window.PULLBACK_DATA={"date":"2026-12-28","updated":"2026-12-28 14:51:00","cal":
     starOnly: false,
     autoNet: window.NetStock ? NetStock.autoEnabled() : false,
     netToken: 0,
+    pbBusy: false,
     fullBusy: false,
     fullCancel: false,
     results: [],
@@ -5740,6 +5757,19 @@ window.PULLBACK_DATA={"date":"2026-12-28","updated":"2026-12-28 14:51:00","cal":
     }
   }
 
+  // 回踩 / 资金页常驻刷新状态条（与顶部状态联动，刷新中禁用按钮）
+  function setPBNetStat(text, kind, busy) {
+    setNetStat(text, kind);
+    ['pbNetBar', 'fundNetBar'].forEach(function (id) {
+      var bar = $(id);
+      if (!bar) return;
+      var sp = bar.querySelector('.pb-net-txt');
+      var btn = bar.querySelector('[data-pb-refresh]');
+      if (sp) { sp.textContent = text || ''; sp.className = 'pb-net-txt' + (kind ? ' ' + kind : ''); }
+      if (btn) { btn.disabled = !!busy; btn.textContent = busy ? '↻ 刷新中…' : '↻ 刷新'; }
+    });
+  }
+
   function staleCodes(pool) {
     var now = Date.now(), seen = {}, out = [];
     (pool || []).forEach(function (s) {
@@ -5808,29 +5838,48 @@ window.PULLBACK_DATA={"date":"2026-12-28","updated":"2026-12-28 14:51:00","cal":
   }
 
   // 回踩 / 资金页下拉刷新：联网采集涨停池、板块榜、实时行情与K线，重跑引擎
+  function pbSig(p) {
+    return JSON.stringify([p.zt || [], p.boards || [], p.rt || {}]);
+  }
   function pullRefreshPB() {
+    if (state.pbBusy) { toast('正在刷新中，请稍候'); endNativeRefresh(); return; }
     if (!state.autoNet) {
-      setNetStat('联网已关闭', 'err'); toast('请打开顶部「联网」开关再下拉刷新', 3200);
+      setPBNetStat('联网已关闭 · 请打开顶部「联网」开关', 'err');
+      toast('请打开顶部「联网」开关再下拉刷新', 3200);
       endNativeRefresh(); return;
     }
     if (!window.PBNet || !window.PBUI) {
-      setNetStat('✕ 联网组件缺失', 'err'); endNativeRefresh(); return;
+      setPBNetStat('✕ 联网组件缺失', 'err'); endNativeRefresh(); return;
     }
-    var p = PBUI.data(), before = (p.zt || []).length, codes = PBUI.currentCodes();
-    setNetStat('↻ 回踩数据刷新中…', 'busy');
+    var p = PBUI.data(), before = pbSig(p), codes = PBUI.currentCodes();
+    state.pbBusy = true;
+    setPBNetStat('↻ 正在联网刷新…', 'busy', true);
     PBNet.refresh(p, {
       codes: codes,
-      progress: function (msg) { setNetStat('↻ ' + msg, 'busy'); }
+      progress: function (msg) { setPBNetStat('↻ ' + msg, 'busy', true); }
     }).then(function (r) {
       PBUI.onRefreshed();
       if (window.Fund) Fund.capture(p.boards);
-      var msg = '✓ 已更新 ' + r.zt + ' 只涨停 · ' + r.boards + ' 个板块';
-      setNetStat(msg, 'ok');
-      toast(msg + '（核对 ' + codes.length + ' 只K线）', 3000);
+      var changed = pbSig(p) !== before;
+      var d = new Date(), hm = ('0' + d.getHours()).slice(-2) + ':' + ('0' + d.getMinutes()).slice(-2);
+      var todayLim = (p.zt || []).filter(function (z) { return z[7] === p.date; }).length;
+      var msg = changed
+        ? '✓ 已更新 ' + hm + ' · 今日涨停 ' + todayLim + ' 只 · 板块 ' + r.boards + ' 个'
+        : '✓ 已是最新 ' + hm + ' · 今日涨停 ' + todayLim + ' 只';
+      setPBNetStat(msg, 'ok');
+      toast(msg, 3200);
     }).catch(function (e) {
-      setNetStat('✕ 联网失败：' + e.message, 'err');
+      setPBNetStat('✕ 联网失败：' + e.message + ' · 点「刷新」重试', 'err');
       toast('联网失败：' + e.message, 3500);
-    }).then(endNativeRefresh);
+    }).then(function () {
+      state.pbBusy = false;
+      ['pbNetBar', 'fundNetBar'].forEach(function (id) {
+        var b = $(id); if (!b) return;
+        var btn = b.querySelector('[data-pb-refresh]');
+        if (btn) { btn.disabled = false; btn.textContent = '↻ 刷新'; }
+      });
+      endNativeRefresh();
+    });
   }
 
   // 下拉刷新入口（iOS 原生 UIRefreshControl / 浏览器手势）：强制核对当前结果，有变化明确提示
@@ -6102,6 +6151,9 @@ window.PULLBACK_DATA={"date":"2026-12-28","updated":"2026-12-28 14:51:00","cal":
     document.querySelectorAll('nav button').forEach(function (b) {
       b.onclick = function () { switchView(b.getAttribute('data-view')); };
     });
+    document.querySelectorAll('[data-pb-refresh]').forEach(function (b) {
+      b.onclick = function () { window.__pullRefresh(); };
+    });
     var timer;
     $('searchInput').addEventListener('input', function () {
       clearTimeout(timer);
@@ -6210,6 +6262,10 @@ window.PULLBACK_DATA={"date":"2026-12-28","updated":"2026-12-28 14:51:00","cal":
   bindPullGesture();
   if (window.PBUI) { PBUI.init(); PBUI.render(); }
   if (window.Fund) { Fund.init(); Fund.render(); }
+  if (window.PBUI) {
+    var pd = PBUI.data().date || '';
+    setPBNetStat('内置数据 ' + pd + ' · 下拉或点「刷新」联网更新', 'muted');
+  }
   renderSearch();
   triggerSearchNet({ mode: 'launch' });
   backupReminder();
