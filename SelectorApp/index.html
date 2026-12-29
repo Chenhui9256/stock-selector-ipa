@@ -219,21 +219,27 @@ a{text-decoration:none}
 .fd-chart{background:var(--panel);border:1px solid var(--line);border-radius:12px;padding:10px 12px 8px;margin-bottom:8px}
 .fd-chart-head{display:flex;justify-content:space-between;align-items:baseline;gap:8px;font-size:12px;font-weight:600;color:var(--txt)}
 .fd-chart-sub{font-size:10px;font-weight:400;color:var(--muted);white-space:nowrap}
-.fd-bars{display:flex;align-items:flex-end;gap:1.5px;overflow-x:auto;padding:8px 12px 2px;-webkit-overflow-scrolling:touch}
-.fd-bar-col{position:relative;flex:1 0 14px;min-width:14px;display:flex;flex-direction:column;align-items:center;height:126px;padding-top:13px}
-.fd-bar-val{position:absolute;top:0;left:50%;transform:translateX(-50%);font-size:9px;color:var(--sub);line-height:1.2;white-space:nowrap;visibility:hidden;pointer-events:none}
+.fd-bars{overflow-x:auto;padding:8px 10px 2px;-webkit-overflow-scrolling:touch}
+.fd-bars-in{display:flex;align-items:flex-end;gap:1px;width:max-content;margin:0 auto}
+.fd-bar-col{position:relative;flex:0 0 8px;width:8px;display:flex;flex-direction:column;align-items:center;height:132px;padding-top:13px;padding-bottom:15px}
+.fd-bars-in.few{gap:2px}
+.fd-bars-in.few .fd-bar-col{flex:0 0 25px;width:25px}
+.fd-bars-in.few .fd-bar{width:11px}
+.fd-bar-col:first-child .fd-bar-val{left:0;transform:none}
+.fd-bar-col:last-child .fd-bar-val{left:auto;right:0;transform:none}
+.fd-bar-val{position:absolute;top:0;left:50%;transform:translateX(-50%);font-size:9px;color:var(--sub);line-height:1.2;white-space:nowrap;visibility:hidden;pointer-events:none;z-index:1}
 .fd-bar-col.sel .fd-bar-val{visibility:visible}
 .fd-bar-val.up{color:var(--up)}
 .fd-bar-val.down{color:var(--down)}
 .fd-bar-val.flat{color:var(--muted)}
 .fd-bar-col.sel .fd-bar-val{font-weight:700}
 .fd-bar-track{flex:1;width:100%;display:flex;align-items:flex-end;justify-content:center;border-bottom:1px solid var(--line)}
-.fd-bar{width:76%;max-width:16px;border-radius:2px 2px 0 0;background:var(--muted);min-height:2px}
+.fd-bar{width:6px;border-radius:2px 2px 0 0;background:var(--muted);min-height:2px}
 .fd-bar.up{background:var(--up)}
 .fd-bar.down{background:var(--down)}
 .fd-bar.flat{background:#6b7994}
 .fd-bar.none{background:var(--line)}
-.fd-bar-day{font-size:9px;color:var(--muted);margin-top:3px;white-space:nowrap;letter-spacing:-.3px}
+.fd-bar-day{position:absolute;left:50%;bottom:0;transform:translateX(-50%);font-size:9px;color:var(--muted);white-space:nowrap;line-height:1.2}
 .fd-bar-col.sel .fd-bar-day{color:var(--txt);font-weight:600}
 .fd-bar-col.sel .fd-bar{box-shadow:0 0 0 1px rgba(255,255,255,.28)}
 .fd-chart-foot{font-size:11px;color:var(--sub);padding-top:6px;border-top:1px dashed var(--line);margin-top:6px;line-height:1.5}
@@ -385,17 +391,17 @@ AI 或 算力           或者：只有写"或/OR"才是二选一
       </ul>
       <h3>数据安全（重要）</h3>
       <ul>
-        <li>所有数据只存在手机本地。建议<b style="color:var(--gold)">每周在「维护 → 本地备份」导一次 JSON</b>，文件存到「文件」App 或微信。</li>
+        <li>刷新后的回踩/资金/自选数据会自动保存到 App 本地文件，退出重开还在；所有数据只存在手机本地。建议<b style="color:var(--gold)">每周在「维护 → 本地备份」导一次 JSON</b>，文件存到「文件」App 或微信。</li>
         <li>重装 App / 清理缓存可能清空数据，导出的备份可通过「维护 → 导入 JSON 备份」恢复。</li>
       </ul>
       <h3>涨停回踩 & 资金矩阵</h3>
       <ul>
         <li><b>回踩</b>：单面板平铺所有选出的票，每只带自己的日期；主表头 8 个两字列（日期/板块/股价/今日/距首/前高/量能/评分）可点表头双向排序，其余字段横向滑动；点行看 K 线标注图（首板日、买点日、止损参考线）。</li>
-        <li><b>资金</b>：资金流向多日矩阵，按交易日逐日采集成交额/净流入/涨跌幅，点子列表头双向排序，点板块行看累计资金曲线；交易日 15:00 后下拉刷新自动采集。</li>
+        <li><b>资金</b>：资金流向多日矩阵，按交易日逐日采集成交额/净流入/涨跌幅，点子列表头双向排序，点板块行看累计资金曲线；交易日 15:00 后下拉刷新自动采集，最多保留最近 40 个采集日，柱子紧密排列，点柱子看当日总额。</li>
         <li><b>自选</b>：回踩页每行名称前点 ☆（或点行看 K 线弹窗里点「加入自选」）即可加入「自选」页，下拉刷新后自选里的股价/今日/距首/前高/评分同步更新；点「移出」取消。</li>
         <li>回踩逻辑严格按真涨停结构识别 + 均线金叉 + 6 道过滤 + 100 分评分，只排序不拦截，不做任何买入/交易功能。</li>
       </ul>
-      <p id="aboutVersion" style="color:var(--muted)">A股主板选股工具 v2.8 · 3054只主板票内置 · 涨停回踩 + 资金矩阵 · 下拉刷新自动联网 · 数据更新于 2026-12-28</p>
+      <p id="aboutVersion" style="color:var(--muted)">A股主板选股工具 v2.9 · 3054只主板票内置 · 涨停回踩 + 资金矩阵 · 下拉刷新自动联网 · 数据更新于 2026-12-28</p>
     </div>
 
     <div class="panel">
@@ -408,7 +414,7 @@ AI 或 算力           或者：只有写"或/OR"才是二选一
     <div class="panel">
       <h2>规则说明</h2>
       <p>只做 A股主板：600/601/603/605/000/001/002/003 开头。自动过滤 300/301 创业板、688/689 科创板、4/8/920 北交所、ST/*ST/退市股。回踩与资金页仅做选股展示，不做买入、仓位、止盈止损等交易层功能。</p>
-      <p style="color:var(--muted)">版本 v2.8 · 下拉刷新自动联网 · 同音字库可在源码 pinyin.js 中无限扩展</p>
+      <p style="color:var(--muted)">版本 v2.9 · 下拉刷新自动联网 · 同音字库可在源码 pinyin.js 中无限扩展</p>
     </div>
   </section>
 </main>
@@ -422,6 +428,47 @@ AI 或 算力           或者：只有写"或/OR"才是二选一
   <button data-view="help"><span class="ico">❓</span>帮助</button>
 </nav>
 
+<script>
+/* ============================================================
+ * store.js —— 统一本地存储门面
+ * iOS App：优先走原生文件存储（WKWebView 注入 window.__nativeKV + kv 消息桥），
+ *          不受 localStorage 5MB 配额限制，退出重开数据还在；
+ * 浏览器预览：自动回退 localStorage。
+ * ============================================================ */
+(function (root) {
+  'use strict';
+  var mem = (root.__nativeKV && typeof root.__nativeKV === 'object') ? root.__nativeKV : {};
+  function bridge() {
+    return (root.webkit && root.webkit.messageHandlers && root.webkit.messageHandlers.kv) || null;
+  }
+  function lsGet(k) { try { return root.localStorage.getItem(k); } catch (e) { return null; } }
+  function lsSet(k, v) { try { root.localStorage.setItem(k, v); } catch (e) {} }
+
+  var NStore = {
+    get: function (k) {
+      if (Object.prototype.hasOwnProperty.call(mem, k)) return mem[k];
+      return lsGet(k);
+    },
+    set: function (k, v) {
+      v = String(v == null ? '' : v);
+      mem[k] = v;
+      var b = bridge();
+      if (b) { try { b.postMessage({ k: String(k), v: v }); } catch (e) {} }
+      lsSet(k, v);
+    },
+    remove: function (k) {
+      delete mem[k];
+      var b = bridge();
+      if (b) { try { b.postMessage({ k: String(k), v: null }); } catch (e) {} }
+      try { root.localStorage.removeItem(k); } catch (e) {}
+    },
+    hasNative: function () { return !!bridge(); },
+    keys: function () { return Object.keys(mem); }
+  };
+  root.NStore = NStore;
+})(typeof window !== 'undefined' ? window : globalThis);
+
+</script>
 <script>
 /* 全量主板股票种子数据（3054 只，内置离线，含概念+主业） */
 var BUILTIN_STOCKS = [
@@ -3973,7 +4020,7 @@ var BUILTIN_STOCKS = [
 
   function loadDB() {
     try {
-      var raw = localStorage.getItem(STORE_KEY);
+      var raw = (window.NStore ? NStore.get(STORE_KEY) : localStorage.getItem(STORE_KEY));
       if (!raw) return null;
       var db = JSON.parse(raw);
       if (!db || !db.stocks) return null;
@@ -3987,7 +4034,8 @@ var BUILTIN_STOCKS = [
 
   function saveDB(db) {
     try {
-      localStorage.setItem(STORE_KEY, JSON.stringify(db));
+      var str = JSON.stringify(db);
+      if (window.NStore) NStore.set(STORE_KEY, str); else localStorage.setItem(STORE_KEY, str);
       return true;
     } catch (e) {
       alert('保存失败：本地存储空间不足或浏览器禁止存储。\n' + e.message);
@@ -4612,10 +4660,10 @@ var BUILTIN_STOCKS = [
   }
 
   function autoEnabled() {
-    try { return localStorage.getItem(NET_KEY) !== '0'; } catch (e) { return true; }
+    try { return (window.NStore ? NStore.get(NET_KEY) : localStorage.getItem(NET_KEY)) !== '0'; } catch (e) { return true; }
   }
   function setAutoEnabled(v) {
-    try { localStorage.setItem(NET_KEY, v ? '1' : '0'); } catch (e) {}
+    try { if (window.NStore) NStore.set(NET_KEY, v ? '1' : '0'); else localStorage.setItem(NET_KEY, v ? '1' : '0'); } catch (e) {}
   }
   function fmtTime(ts) {
     if (!ts) return '未联网';
@@ -5556,7 +5604,7 @@ window.PULLBACK_DATA={"date":"2026-12-28","updated":"2026-12-28 14:51:00","cal":
 
   function init() {
     var store = null;
-    try { store = JSON.parse(localStorage.getItem(KEY) || 'null'); } catch (e) {}
+    try { store = JSON.parse((window.NStore ? NStore.get(KEY) : localStorage.getItem(KEY)) || 'null'); } catch (e) {}
     if (!store || !store.days) store = { days: {} };
     if (!store.totals) store.totals = {};
     // 内置首日快照
@@ -5599,7 +5647,7 @@ window.PULLBACK_DATA={"date":"2026-12-28","updated":"2026-12-28 14:51:00","cal":
     return t != null ? Number(t) : totalYi((state.store.days || {})[d]);
   }
   function save() {
-    try { localStorage.setItem(KEY, JSON.stringify(state.store)); } catch (e) {}
+    try { var raw = JSON.stringify(state.store); if (window.NStore) NStore.set(KEY, raw); else localStorage.setItem(KEY, raw); } catch (e) {}
   }
   function dayList() {
     return Object.keys(state.store.days).sort().reverse();
@@ -5616,8 +5664,8 @@ window.PULLBACK_DATA={"date":"2026-12-28","updated":"2026-12-28 14:51:00","cal":
     if (!state.store.totals) state.store.totals = {};
     var tt = totalYi(boards);
     if (tt > 0) state.store.totals[d] = tt;
-    // 只保留最近 20 个采集日
-    var ds = dayList().slice(0, 20);
+    // 只保留最近 40 个采集日（柱子已做窄，一屏可放下约 35 天）
+    var ds = dayList().slice(0, 40);
     var keep = {};
     ds.forEach(function (x) { keep[x] = state.store.days[x]; });
     state.store.days = keep;
@@ -5718,8 +5766,9 @@ window.PULLBACK_DATA={"date":"2026-12-28","updated":"2026-12-28 14:51:00","cal":
     var valid = series.filter(function (x) { return x.val > 0; });
     var mx = 0;
     valid.forEach(function (x) { if (x.val > mx) mx = x.val; });
-    // 柱子排布紧凑：天数多时每列 14px 只显示「日」；点柱子看当日数值
-    var dense = series.length > 8;
+    // 柱子固定窄列紧挨排列：天数多时每列 8px、间距 1px，一屏约 35 天、隔 5 天标一次日期；天数少时列稍宽标完整日期
+    var few = series.length <= 6;
+    var dense = !few;
     var selDay = state.chartDay && days.indexOf(state.chartDay) >= 0 ? state.chartDay : days[0];
     var barsHtml = '';
     if (!valid.length) {
@@ -5727,16 +5776,17 @@ window.PULLBACK_DATA={"date":"2026-12-28","updated":"2026-12-28 14:51:00","cal":
     } else {
       series.forEach(function (x, i) {
         var on = x.day === selDay ? ' sel' : '';
-        var label = dense ? x.day.slice(8) : x.day.slice(5);
+        var isLast = i === series.length - 1;
+        var showLbl = few || i === 0 || isLast || i % 5 === 0;
+        var label = showLbl ? (dense ? x.day.slice(8) : x.day.slice(5)) : '';
         if (!(x.val > 0)) {
-          barsHtml += '<div class="fd-bar-col' + on + '" data-fday="' + esc(x.day) + '"><span class="fd-bar-val">—</span>' +
+          barsHtml += '<div class="fd-bar-col' + on + '" data-fday="' + esc(x.day) + '" title="' + esc(x.day) + '"><span class="fd-bar-val">—</span>' +
             '<div class="fd-bar-track"><div class="fd-bar none" style="height:2px"></div></div>' +
             '<span class="fd-bar-day">' + esc(label) + '</span></div>';
           return;
         }
         var h = Math.max(4, Math.round(x.val / mx * 100));
         var dir = i === 0 || !(x.prev > 0) ? 'flat' : (x.val > x.prev ? 'up' : (x.val < x.prev ? 'down' : 'flat'));
-        var isLast = i === series.length - 1;
         barsHtml += '<div class="fd-bar-col' + (isLast ? ' last' : '') + on + '" data-fday="' + esc(x.day) + '" title="' + esc(x.day) + '">' +
           '<span class="fd-bar-val ' + dir + '">' + Math.round(x.val) + '</span>' +
           '<div class="fd-bar-track"><div class="fd-bar ' + dir + '" style="height:' + h + '%"></div></div>' +
@@ -5763,7 +5813,7 @@ window.PULLBACK_DATA={"date":"2026-12-28","updated":"2026-12-28 14:51:00","cal":
     var chartHtml =
       '<div class="fd-chart">' +
       '<div class="fd-chart-head"><span>每日总成交额（亿）</span><span class="fd-chart-sub">红增 / 绿减 · 共 ' + valid.length + ' 天 · 点柱子看数值</span></div>' +
-      '<div class="fd-bars">' + barsHtml + '</div>' +
+      '<div class="fd-bars"><div class="fd-bars-in' + (few ? ' few' : '') + '">' + barsHtml + '</div></div>' +
       '<div class="fd-chart-foot">' + foot + '</div>' +
       '</div>';
     var latestTotal = dayTotal(days[0]);
@@ -5885,11 +5935,11 @@ window.PULLBACK_DATA={"date":"2026-12-28","updated":"2026-12-28 14:51:00","cal":
 
   function load() {
     var raw = null;
-    try { raw = JSON.parse(localStorage.getItem(KEY) || 'null'); } catch (e) {}
+    try { raw = JSON.parse((window.NStore ? NStore.get(KEY) : localStorage.getItem(KEY)) || 'null'); } catch (e) {}
     state.items = (raw && raw.items && raw.items.length) ? raw.items : [];
   }
   function save() {
-    try { localStorage.setItem(KEY, JSON.stringify({ v: 1, items: state.items })); } catch (e) {}
+    try { var raw = JSON.stringify({ v: 1, items: state.items }); if (window.NStore) NStore.set(KEY, raw); else localStorage.setItem(KEY, raw); } catch (e) {}
   }
   function init() { if (!state.items.length) load(); }
 
@@ -6308,6 +6358,7 @@ window.PULLBACK_DATA={"date":"2026-12-28","updated":"2026-12-28 14:51:00","cal":
         Watch.syncRT(p.rt);
         Watch.render();
       }
+      savePBSnapshot(p);
       var changed = pbSig(p) !== before;
       var d = new Date(), hm = ('0' + d.getHours()).slice(-2) + ':' + ('0' + d.getMinutes()).slice(-2);
       var todayLim = (p.zt || []).filter(function (z) { return z[7] === p.date; }).length;
@@ -6537,7 +6588,7 @@ window.PULLBACK_DATA={"date":"2026-12-28","updated":"2026-12-28 14:51:00","cal":
 
   function lastBackupDays() {
     var raw = '';
-    try { raw = localStorage.getItem(BACKUP_KEY) || ''; } catch (e) {}
+    try { raw = (window.NStore ? NStore.get(BACKUP_KEY) : localStorage.getItem(BACKUP_KEY)) || ''; } catch (e) {}
     if (!raw) return null;
     return Math.floor((Date.now() - new Date(raw).getTime()) / 86400000);
   }
@@ -6658,7 +6709,7 @@ window.PULLBACK_DATA={"date":"2026-12-28","updated":"2026-12-28 14:51:00","cal":
       } catch (e) { payload = db; }
       download('A股主板选股_备份_' + new Date().toISOString().slice(0, 10) + '.json',
         JSON.stringify(payload, null, 2), 'application/json;charset=utf-8');
-      try { localStorage.setItem(BACKUP_KEY, new Date().toISOString()); } catch (e) {}
+      try { if (window.NStore) NStore.set(BACKUP_KEY, new Date().toISOString()); else localStorage.setItem(BACKUP_KEY, new Date().toISOString()); } catch (e) {}
       toast('已导出 JSON 备份');
       renderBackupStatus();
     };
@@ -6680,7 +6731,7 @@ window.PULLBACK_DATA={"date":"2026-12-28","updated":"2026-12-28 14:51:00","cal":
             if (window.Watch && Object.prototype.toString.call(wItems) === '[object Array]') {
               Watch.clearAll();
               wItems.forEach(function (it) { if (it && it.code) Watch.state.items.push(it); });
-              try { localStorage.setItem('astock_watch_v1', JSON.stringify({ v: 1, items: Watch.state.items })); } catch (e) {}
+              try { if (window.NStore) NStore.set('astock_watch_v1', JSON.stringify({ v: 1, items: Watch.state.items })); } catch (e) {}
               Watch.render();
             }
             toast('备份已恢复：' + Object.keys(db.stocks).length + ' 只股票');
@@ -6718,15 +6769,53 @@ window.PULLBACK_DATA={"date":"2026-12-28","updated":"2026-12-28 14:51:00","cal":
     };
   }
 
+  // ---------------- 刷新快照本地持久化（退出重开不丢） ----------------
+  var PB_KEY = 'astock_pb_snapshot_v1';
+  var pbRestored = false;
+  function savePBSnapshot(p) {
+    if (!p || !window.NStore) return;
+    try {
+      var kl = {};
+      Object.keys(p.kline || {}).forEach(function (c) {
+        var bars = p.kline[c] || [];
+        kl[c] = bars.slice(-150).map(function (r) {
+          return [r[0], +(Math.round(+r[1] * 100) / 100), +(Math.round(+r[2] * 100) / 100),
+            +(Math.round(+r[3] * 100) / 100), +(Math.round(+r[4] * 100) / 100), Math.round(+r[5] || 0)];
+        });
+      });
+      var snap = {
+        v: 1, date: p.date, updated: p.updated, cal: p.cal, stocks: p.stocks,
+        boards: p.boards, zt: p.zt, rt: p.rt, index: p.index, kline: kl
+      };
+      NStore.set(PB_KEY, JSON.stringify(snap));
+    } catch (e) {}
+  }
+  function restorePBSnapshot() {
+    if (!window.NStore) return false;
+    try {
+      var raw = NStore.get(PB_KEY);
+      if (!raw) return false;
+      var s = JSON.parse(raw);
+      if (!s || !s.date || !s.kline || !s.zt || !s.stocks || !s.stocks.length) return false;
+      window.PULLBACK_DATA = s;
+      pbRestored = true;
+      return true;
+    } catch (e) { return false; }
+  }
+
   // ---------------- 启动 ----------------
   bind();
   bindPullGesture();
+  restorePBSnapshot();
   if (window.Watch) { Watch.init(); Watch.render(); }
   if (window.PBUI) { PBUI.init(); PBUI.render(); }
   if (window.Fund) { Fund.init(); Fund.render(); }
   if (window.PBUI) {
     var pd = PBUI.data().date || '';
-    setPBNetStat('内置数据 ' + pd + ' · 下拉或点「刷新」联网更新', 'muted');
+    var pu = String(PBUI.data().updated || '').slice(5, 16);
+    setPBNetStat(pbRestored
+      ? '✓ 已保存数据 ' + pd + (pu ? ' ' + pu : '') + ' · 下拉刷新更新'
+      : '内置数据 ' + pd + ' · 下拉或点「刷新」联网更新', 'muted');
   }
   renderSearch();
   triggerSearchNet({ mode: 'launch' });
