@@ -185,11 +185,22 @@ a{text-decoration:none}
 .pb-hint{font-size:11px;color:var(--muted);padding:0 2px 8px}
 .pb-table,.fd-table{max-height:72vh;overflow:auto;background:var(--panel);border:1px solid var(--line);
   border-radius:12px;-webkit-overflow-scrolling:touch}
+.fd-table{width:100%;max-width:100%;min-width:0}
 .pb-head,.fd-head{position:sticky;top:0;z-index:2;background:var(--panel2);
   border-bottom:1px solid var(--line);font-size:11px;font-weight:600;color:var(--sub)}
 .pb-head{display:flex}
-.fd-head{display:block}
-.fd-head-row{display:flex}
+.fd-head{display:block;width:max-content;min-width:100%}
+.fd-head-row{display:flex;width:max-content;min-width:100%}
+.fd-row{width:max-content;min-width:100%}
+/* 横滑时左侧代码/板块名称两列固定 */
+.fd-sticky-h{position:sticky;left:0;z-index:4;background:var(--panel2)}
+.fd-head-row:nth-child(2) .fd-th:nth-child(-n+2){position:sticky;z-index:3;background:var(--panel2)}
+.fd-head-row:nth-child(2) .fd-th:nth-child(1){left:0}
+.fd-head-row:nth-child(2) .fd-th:nth-child(2){left:56px}
+.fd-row .fd-td:nth-child(-n+2){position:sticky;z-index:1;background:var(--panel)}
+.fd-row .fd-td:nth-child(1){left:0}
+.fd-row .fd-td:nth-child(2){left:56px}
+.fd-row .fd-td:nth-child(2),.fd-head-row:nth-child(2) .fd-th:nth-child(2){border-right:1px solid var(--line)}
 .pb-th,.fd-th{padding:8px 2px;text-align:center;white-space:nowrap;user-select:none}
 .pb-th.on,.fd-th.on{color:var(--accent)}
 .pb-row,.fd-row{display:flex;font-size:11px;border-bottom:1px solid var(--line);line-height:1.45}
@@ -215,6 +226,8 @@ a{text-decoration:none}
 .fd-day b{display:block;font-size:11px;font-weight:700;color:var(--gold)}
 .fd-day i{display:block;font-style:normal;font-size:10px;font-weight:600;color:var(--sub)}
 .fd-day.latest i{color:var(--up)}
+.fd-day.focus{background:rgba(255,196,77,.14);box-shadow:inset 0 0 0 1px rgba(255,196,77,.4)}
+.fd-td.fd-focus{background:rgba(255,196,77,.08)}
 /* 资金页顶部：每日总成交额柱形图 */
 .fd-chart{background:var(--panel);border:1px solid var(--line);border-radius:12px;padding:10px 12px 8px;margin-bottom:8px}
 .fd-chart-head{display:flex;justify-content:space-between;align-items:baseline;gap:8px;font-size:12px;font-weight:600;color:var(--txt)}
@@ -397,11 +410,11 @@ AI 或 算力           或者：只有写"或/OR"才是二选一
       <h3>涨停回踩 & 资金矩阵</h3>
       <ul>
         <li><b>回踩</b>：单面板平铺所有选出的票，每只带自己的日期；主表头 8 个两字列（日期/板块/股价/今日/距首/前高/量能/评分）可点表头双向排序，其余字段横向滑动；点行看 K 线标注图（首板日、买点日、止损参考线）。</li>
-        <li><b>资金</b>：资金流向多日矩阵，按交易日逐日采集成交额/净流入/涨跌幅，点子列表头双向排序，点板块行看累计资金曲线；交易日 15:00 后下拉刷新自动采集，最多保留最近 40 个采集日，柱子紧密排列，点柱子看当日总额。</li>
+        <li><b>资金</b>：资金流向多日矩阵，按交易日逐日采集成交额/净流入/涨跌幅，点子列表头双向排序，点板块行看累计资金曲线；只按真实交易日采集（周末/节假日不新增日期），交易日 15:00 后自动采集，最多保留最近 40 个采集日；柱子紧密排列，点柱子可跳到对应日期并看当日总额，表格左右滑动看全部日期。</li>
         <li><b>自选</b>：回踩页每行名称前点 ☆（或点行看 K 线弹窗里点「加入自选」）即可加入「自选」页，下拉刷新后自选里的股价/今日/距首/前高/评分同步更新；点「移出」取消。</li>
         <li>回踩逻辑严格按真涨停结构识别 + 均线金叉 + 6 道过滤 + 100 分评分，只排序不拦截，不做任何买入/交易功能。</li>
       </ul>
-      <p id="aboutVersion" style="color:var(--muted)">A股主板选股工具 v2.9 · 3054只主板票内置 · 涨停回踩 + 资金矩阵 · 下拉刷新自动联网 · 数据更新于 2026-12-28</p>
+      <p id="aboutVersion" style="color:var(--muted)">A股主板选股工具 v3.0 · 3054只主板票内置 · 涨停回踩 + 资金矩阵 · 下拉刷新自动联网 · 数据更新于 2026-12-28</p>
     </div>
 
     <div class="panel">
@@ -414,7 +427,7 @@ AI 或 算力           或者：只有写"或/OR"才是二选一
     <div class="panel">
       <h2>规则说明</h2>
       <p>只做 A股主板：600/601/603/605/000/001/002/003 开头。自动过滤 300/301 创业板、688/689 科创板、4/8/920 北交所、ST/*ST/退市股。回踩与资金页仅做选股展示，不做买入、仓位、止盈止损等交易层功能。</p>
-      <p style="color:var(--muted)">版本 v2.9 · 下拉刷新自动联网 · 同音字库可在源码 pinyin.js 中无限扩展</p>
+      <p style="color:var(--muted)">版本 v3.0 · 下拉刷新自动联网 · 同音字库可在源码 pinyin.js 中无限扩展</p>
     </div>
   </section>
 </main>
@@ -5234,14 +5247,22 @@ window.PULLBACK_DATA={"date":"2026-12-28","updated":"2026-12-28 14:51:00","cal":
     return rows;
   }
 
+  // 真实交易日：以上证指数行情时间戳为准（周末/节假日返回最近一个交易日）
+  function tradeDayFrom(q) {
+    var d = q && q.day;
+    return /^\d{4}-\d{2}-\d{2}$/.test(d || '') ? d : todayStr();
+  }
+
   function refresh(p, opt) {
     opt = opt || {};
-    var today = todayStr();
     var progress = opt.progress || function () {};
     progress('联网采集板块与涨停池…');
-    return Promise.all([fetchBoards(), fetchZTPool(today), fetchIndexQuote().catch(function () { return null; })])
-      .then(function (rs) {
-        var boards = rs[0], zt = rs[1], idxQ = rs[2];
+    // 先取指数行情确定真实交易日，再用该日期请求涨停池；非交易日不新建当日记录
+    return fetchIndexQuote().catch(function () { return null; }).then(function (idxQ) {
+      var today = tradeDayFrom(idxQ);
+      root.PBNet.lastTradeDay = today;
+      return Promise.all([fetchBoards(), fetchZTPool(today)]).then(function (rs) {
+        var boards = rs[0], zt = rs[1];
         // 近 5 日涨停池保留历史日期，替换当日
         var ztOld = (p.zt || []).filter(function (z) { return z[7] !== today; });
         var ztAll = zt.concat(ztOld);
@@ -5298,14 +5319,16 @@ window.PULLBACK_DATA={"date":"2026-12-28","updated":"2026-12-28 14:51:00","cal":
             }).catch(function () { done++; });
           }).then(function () {
             return { boards: boards.length, zt: zt.length, rt: Object.keys(rt).length, rtGot: Object.keys(rtMap).length,
-              kline: ok, index: idxOk };
+              kline: ok, index: idxOk, tradeDay: today };
           });
         });
       });
+    });
   }
 
   root.PBNet = { fetchRT: fetchRT, fetchZTPool: fetchZTPool, fetchBoards: fetchBoards,
-    fetchKline: fetchKline, fetchIndexQuote: fetchIndexQuote, refresh: refresh, todayStr: todayStr };
+    fetchKline: fetchKline, fetchIndexQuote: fetchIndexQuote, refresh: refresh,
+    todayStr: todayStr, tradeDayFrom: tradeDayFrom, lastTradeDay: '' };
 })(typeof window !== 'undefined' ? window : globalThis);
 
 </script>
@@ -5656,8 +5679,44 @@ window.PULLBACK_DATA={"date":"2026-12-28","updated":"2026-12-28 14:51:00","cal":
     var d = new Date();
     return d.getFullYear() + '-' + ('0' + (d.getMonth() + 1)).slice(-2) + '-' + ('0' + d.getDate()).slice(-2);
   }
+  function defaultDay() {
+    return (root.PBNet && root.PBNet.lastTradeDay) || todayStr();
+  }
+  function isWeekend(d) {
+    if (!/^\d{4}-\d{2}-\d{2}$/.test(d || '')) return false;
+    var w = new Date(Number(d.slice(0, 4)), Number(d.slice(5, 7)) - 1, Number(d.slice(8, 10))).getDay();
+    return w === 0 || w === 6;
+  }
+  // 清理非交易日误记的数据：周末、晚于真实交易日的日期；今日若非交易日，把误记数据归到真实交易日
+  function cleanup(tradeDay) {
+    if (!state.store) init();
+    var td = tradeDay || defaultDay();
+    var days = dayList();
+    var changed = false;
+    var moved = null;
+    days.forEach(function (d) {
+      if (isWeekend(d) || d > td) {
+        if (d === todayStr() && d !== td && !state.store.days[td] && !moved) {
+          moved = { day: d, rows: state.store.days[d], total: state.store.totals && state.store.totals[d] };
+        }
+        delete state.store.days[d];
+        if (state.store.totals) delete state.store.totals[d];
+        changed = true;
+      }
+    });
+    if (moved) {
+      state.store.days[td] = moved.rows;
+      if (!state.store.totals) state.store.totals = {};
+      if (moved.total != null) state.store.totals[td] = moved.total;
+    }
+    if (changed) {
+      save();
+      state.sortDay = dayList()[0] || '';
+    }
+    return changed;
+  }
   function capture(boards, day) {
-    var d = day || todayStr();
+    var d = day || defaultDay();
     state.store.days[d] = boards.map(function (b) {
       return [b[0], b[1], b[2], b[3], b[4], b[5], b[6], b[7], b[8]];
     });
@@ -5677,15 +5736,17 @@ window.PULLBACK_DATA={"date":"2026-12-28","updated":"2026-12-28 14:51:00","cal":
     state.chartDay = '';
     return d;
   }
-  function needAutoCapture() {
+  // tradeDay 必须为真实交易日；只有当天就是交易日且已过 15:00 才自动采集
+  function needAutoCapture(tradeDay) {
     var now = new Date();
-    var d = todayStr();
-    if (state.store.days[d]) return false;
+    var td = tradeDay || defaultDay();
+    if (td !== todayStr()) return false;
+    if (state.store.days[td]) return false;
     return now.getHours() > 15 || (now.getHours() === 15 && now.getMinutes() >= 0);
   }
-  function captureFromNet() {
+  function captureFromNet(day) {
     if (!root.PBNet) return Promise.resolve(null);
-    return root.PBNet.fetchBoards().then(function (b) { return capture(b); });
+    return root.PBNet.fetchBoards().then(function (b) { return capture(b, day); });
   }
 
   function render() {
@@ -5722,10 +5783,12 @@ window.PULLBACK_DATA={"date":"2026-12-28","updated":"2026-12-28 14:51:00","cal":
     });
 
     // 表头分两行：第一行日期分组，第二行子列；每行宽度与数据行严格一致
-    var headRow1 = '<div class="fd-head-row"><span class="fd-th" style="width:132px;flex:none"></span>' +
+    var focusDay = state.chartDay && days.indexOf(state.chartDay) >= 0 ? state.chartDay : '';
+    var headRow1 = '<div class="fd-head-row"><span class="fd-th fd-sticky-h" style="width:132px;flex:none"></span>' +
       days.map(function (d) {
         var tv = dayTotal(d);
-        return '<span class="fd-day' + (d === days[0] ? ' latest' : '') + '" style="width:' + (3 * 62) + 'px;flex:none">' +
+        return '<span class="fd-day' + (d === days[0] ? ' latest' : '') + (d === focusDay ? ' focus' : '') +
+          '" data-fcol="' + esc(d) + '" style="width:' + (3 * 62) + 'px;flex:none">' +
           '<b>' + esc(d.slice(5)) + '</b><i>' + (tv > 0 ? Math.round(tv) + '亿' : '—') + '</i></span>';
       }).join('') + '</div>';
     var headRow2 = '<div class="fd-head-row">' +
@@ -5745,14 +5808,15 @@ window.PULLBACK_DATA={"date":"2026-12-28","updated":"2026-12-28 14:51:00","cal":
         '<span class="fd-td fd-name" style="width:76px;flex:none">' + esc(r.name) + '</span>';
       days.forEach(function (d) {
         var x = r.byDay[d];
+        var fc = d === focusDay ? ' fd-focus' : '';
         if (!x) {
-          line += '<span class="fd-td" style="width:62px;flex:none">—</span>' +
-            '<span class="fd-td" style="width:62px;flex:none">—</span>' +
-            '<span class="fd-td" style="width:62px;flex:none">—</span>';
+          line += '<span class="fd-td' + fc + '" style="width:62px;flex:none">—</span>' +
+            '<span class="fd-td' + fc + '" style="width:62px;flex:none">—</span>' +
+            '<span class="fd-td' + fc + '" style="width:62px;flex:none">—</span>';
         } else {
-          line += '<span class="fd-td" style="width:62px;flex:none">' + yi(x[3]) + '</span>' +
-            '<span class="fd-td ' + cls(x[4]) + '" style="width:62px;flex:none">' + fmtSigned(x[4]) + '</span>' +
-            '<span class="fd-td ' + cls(x[2]) + '" style="width:62px;flex:none">' + fmtPct(x[2]) + '</span>';
+          line += '<span class="fd-td' + fc + '" style="width:62px;flex:none">' + yi(x[3]) + '</span>' +
+            '<span class="fd-td ' + cls(x[4]) + fc + '" style="width:62px;flex:none">' + fmtSigned(x[4]) + '</span>' +
+            '<span class="fd-td ' + cls(x[2]) + fc + '" style="width:62px;flex:none">' + fmtPct(x[2]) + '</span>';
         }
       });
       return '<div class="fd-row" data-fd-i="' + i + '">' + line + '</div>';
@@ -5824,8 +5888,8 @@ window.PULLBACK_DATA={"date":"2026-12-28","updated":"2026-12-28 14:51:00","cal":
       chartHtml +
       '<div class="pb-bar"><span>' + days.length + ' 个采集日 · ' + rows.length + ' 个板块 · 最近 ' + esc(days[0]) +
       (latestTotal > 0 ? ' · 当日总成交额 ' + Math.round(latestTotal) + ' 亿' : '') + '</span></div>' +
-      '<div class="pb-hint">点子列表头双向排序 ↑↓ · 左右滑动看更多日期 · 点板块行看累计资金曲线</div>' +
-      '<div class="fd-table" style="min-width:' + (132 + days.length * 186) + 'px">' +
+      '<div class="pb-hint">左右滑动看全部日期 · 点上方柱子跳到对应日期 · 点子列表头排序 ↑↓ · 点板块行看累计曲线</div>' +
+      '<div class="fd-table">' +
       '<div class="fd-head">' + head + '</div>' + body + '</div>';
 
     Array.prototype.forEach.call(box.querySelectorAll('[data-fsort]'), function (el) {
@@ -5847,8 +5911,18 @@ window.PULLBACK_DATA={"date":"2026-12-28","updated":"2026-12-28 14:51:00","cal":
         var d = el.getAttribute('data-fday');
         state.chartDay = state.chartDay === d ? '' : d;
         render();
+        scrollToDay(state.chartDay);
       };
     });
+  }
+  // 矩阵横向滚动定位到指定日期列（左侧 132px 代码/名称固定）
+  function scrollToDay(d) {
+    if (!d) return;
+    var box = $('fundContent');
+    if (!box) return;
+    var table = box.querySelector('.fd-table');
+    var cell = box.querySelector('.fd-day[data-fcol="' + d + '"]');
+    if (table && cell) table.scrollLeft = Math.max(0, cell.offsetLeft - 132);
   }
 
   function showCurve(row) {
@@ -5893,7 +5967,7 @@ window.PULLBACK_DATA={"date":"2026-12-28","updated":"2026-12-28 14:51:00","cal":
     mod.onclick = function (e) { if (e.target === mod) mod.remove(); };
   }
 
-  root.Fund = { init: init, render: render, capture: capture,
+  root.Fund = { init: init, render: render, capture: capture, cleanup: cleanup,
     captureFromNet: captureFromNet, needAutoCapture: needAutoCapture, dayList: dayList, state: state };
 })(typeof window !== 'undefined' ? window : globalThis);
 
@@ -6352,7 +6426,11 @@ window.PULLBACK_DATA={"date":"2026-12-28","updated":"2026-12-28 14:51:00","cal":
       progress: function (msg) { setPBNetStat('↻ ' + msg, 'busy', true); }
     }).then(function (r) {
       PBUI.onRefreshed();
-      if (window.Fund) Fund.capture(p.boards);
+      if (window.Fund) {
+        var td = r.tradeDay || p.date;
+        Fund.cleanup(td);
+        Fund.capture(p.boards, td);
+      }
       if (window.Watch) {
         Watch.syncFromRows(PBUI.rows ? PBUI.rows() : []);
         Watch.syncRT(p.rt);
@@ -6362,9 +6440,10 @@ window.PULLBACK_DATA={"date":"2026-12-28","updated":"2026-12-28 14:51:00","cal":
       var changed = pbSig(p) !== before;
       var d = new Date(), hm = ('0' + d.getHours()).slice(-2) + ':' + ('0' + d.getMinutes()).slice(-2);
       var todayLim = (p.zt || []).filter(function (z) { return z[7] === p.date; }).length;
+      var tdTxt = (window.PBNet && p.date === PBNet.todayStr()) ? '今日涨停' : (p.date.slice(5) + ' 涨停');
       var msg = changed
-        ? '✓ 已更新 ' + hm + ' · 今日涨停 ' + todayLim + ' 只 · 板块 ' + r.boards + ' 个'
-        : '✓ 已是最新 ' + hm + ' · 今日涨停 ' + todayLim + ' 只';
+        ? '✓ 已更新 ' + hm + ' · ' + tdTxt + ' ' + todayLim + ' 只 · 板块 ' + r.boards + ' 个'
+        : '✓ 已是最新 ' + hm + ' · ' + tdTxt + ' ' + todayLim + ' 只';
       setPBNetStat(msg, 'ok');
       toast(msg, 3200);
     }).catch(function (e) {
@@ -6820,11 +6899,19 @@ window.PULLBACK_DATA={"date":"2026-12-28","updated":"2026-12-28 14:51:00","cal":
   renderSearch();
   triggerSearchNet({ mode: 'launch' });
   backupReminder();
-  // 交易日 15:00 后自动采集当日板块资金
-  if (state.autoNet && window.Fund && Fund.needAutoCapture()) {
+  // 清理非交易日误记的采集日；交易日 15:00 后自动采集当日板块资金
+  if (window.Fund) Fund.cleanup();
+  if (state.autoNet && window.Fund && window.PBNet) {
     setTimeout(function () {
-      Fund.captureFromNet().then(function (d) {
-        if (d && state.view === 'fund') Fund.render();
+      PBNet.fetchIndexQuote().then(function (q) {
+        var td = PBNet.tradeDayFrom(q);
+        PBNet.lastTradeDay = td;
+        Fund.cleanup(td);
+        if (Fund.needAutoCapture(td)) {
+          return Fund.captureFromNet(td).then(function (d) {
+            if (d && state.view === 'fund') Fund.render();
+          });
+        }
       }).catch(function () {});
     }, 2500);
   }
